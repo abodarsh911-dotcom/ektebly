@@ -5,12 +5,40 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import { initializeApp, cert, getApps } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
+
+// Initialize Firebase Admin SDK using Service Account Key from env
+const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
+if (rawServiceAccount && !getApps().length) {
+  try {
+    const parsedCred = JSON.parse(rawServiceAccount);
+    initializeApp({
+      credential: cert(parsedCred),
+    });
+  } catch (e) {
+    console.error('Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY:', e);
+  }
+}
+
+async function createFirebaseCustomToken(
+  uid: string,
+  claims?: Record<string, unknown>
+): Promise<string | null> {
+  if (!getApps().length) return null;
+  try {
+    return await getAuth().createCustomToken(uid, claims);
+  } catch (err) {
+    console.error('Custom token creation error:', err);
+    return null;
+  }
+}
 
 // Ephemeral in-memory fallback if SESSION_SECRET is unset
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -574,7 +602,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ ok: true, status: 'ready' });
 });
 
-// Phone + password authentication helper endpoints (scrypt salted hashes + Firestore persistence)
+// Phone + password authentication helper endpoints (scrypt salted hashes + Firestore persistence + Firebase Custom Token)
 app.post('/api/auth/register', async (req: Request, res: Response) => {
   try {
     const fullName = sanitizeText(req.body?.fullName, 120);
@@ -607,9 +635,15 @@ app.post('/api/auth/register', async (req: Request, res: Response) => {
 
     const uid = `phone_${phone}`;
     const token = signSession({ uid, phone, name: fullName, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
+    const customToken = await createFirebaseCustomToken(uid, {
+      phone,
+      fullName,
+      authProvider: 'phone',
+    });
     res.json({
       ok: true,
       token,
+      customToken,
       user: { uid, fullName, phone, authProvider: 'phone', note: PHONE_ACCOUNT_NOTE },
     });
   } catch (err) {
@@ -642,7 +676,18 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
     if (admin2PassMatches) {
       const uid = `admin_phone_${phone}`;
       const token = signSession({ uid, phone, name: 'الإدارة', exp: Date.now() + 1000 * 60 * 60 * 24 });
-      res.json({ ok: true, token, user: { uid, fullName: 'الإدارة', phone, authProvider: 'phone', isAdmin: true } });
+      const customToken = await createFirebaseCustomToken(uid, {
+        phone,
+        fullName: 'الإدارة',
+        isAdmin: true,
+        authProvider: 'phone',
+      });
+      res.json({
+        ok: true,
+        token,
+        customToken,
+        user: { uid, fullName: 'الإدارة', phone, authProvider: 'phone', isAdmin: true },
+      });
       return;
     }
 
@@ -661,9 +706,15 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
 
     const uid = `phone_${account.phone}`;
     const token = signSession({ uid, phone: account.phone, name: account.name, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
+    const customToken = await createFirebaseCustomToken(uid, {
+      phone: account.phone,
+      fullName: account.name,
+      authProvider: 'phone',
+    });
     res.json({
       ok: true,
       token,
+      customToken,
       user: { uid, fullName: account.name, phone: account.phone, authProvider: 'phone', isAdmin: false },
     });
   } catch (err) {

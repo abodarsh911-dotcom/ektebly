@@ -75,9 +75,16 @@ export async function ensureUserProfile(profile: {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+const ADMIN_PHONE_EMAILS = [
+  '01157258971@phone.ektebly.app',
+  '01151505979@phone.ektebly.app',
+];
 
 export async function checkIsAdmin(uid: string, email?: string | null, emailVerified?: boolean): Promise<boolean> {
   if (emailVerified && email === 'abodarsh911@gmail.com') {
+    return true;
+  }
+  if (email && ADMIN_PHONE_EMAILS.includes(email)) {
     return true;
   }
   const path = `admins/${uid}`;
@@ -88,6 +95,7 @@ export async function checkIsAdmin(uid: string, email?: string | null, emailVeri
     return false;
   }
 }
+
 
 export async function fetchPaymentSettings(): Promise<PaymentSettings> {
   try {

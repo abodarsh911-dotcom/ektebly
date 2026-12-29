@@ -182,7 +182,6 @@ function sanitizeText(val: unknown, maxLen = 500): string {
   return val.trim().slice(0, maxLen);
 }
 
-// In-memory session helper for optional phone lookup verification
 interface SessionPayload {
   uid: string;
   phone: string;
@@ -214,7 +213,6 @@ function verifySession(token: string | undefined): SessionPayload | null {
   }
 }
 
-// Phone account registry is strictly ephemeral fallback when client needs phone credential verification
 const PHONE_ACCOUNT_NOTE = 'PHONE_AUTH';
 const EGYPT_PHONE_REGEX = /^01[0125]\d{8}$/;
 
@@ -286,7 +284,6 @@ function getSectionBlueprints(
       .map((m, i) => `${i + 1}. الطالب (${m.name}): ${m.subQuestion || 'المحور الفرعي'}`)
       .join(' | ');
 
-    // 0: Introduction & Problem Statement
     blueprints.push({
       index: 0,
       role: 'intro',
@@ -302,7 +299,6 @@ function getSectionBlueprints(
       ].join('\n'),
     });
 
-    // 1..N: One Independent Mabhath per Student
     safeMembers.forEach((m, idx) => {
       const ordinal = MABHATH_ORDINALS_AR[idx] || `${idx + 1}`;
       const openingStyle = MABHATH_OPENING_STYLES_AR[idx] || MABHATH_OPENING_STYLES_AR[0];
@@ -327,7 +323,6 @@ function getSectionBlueprints(
       });
     });
 
-    // Field Study (Exact 2 pages: Table 1 + 2 open Qs on Page A, Table 2 + analysis on Page B)
     blueprints.push({
       index: blueprints.length,
       role: 'field_study',
@@ -353,7 +348,6 @@ function getSectionBlueprints(
       ].join('\n'),
     });
 
-    // Conclusion & Strategic Recommendations Table
     blueprints.push({
       index: blueprints.length,
       role: 'conclusion',
@@ -368,7 +362,6 @@ function getSectionBlueprints(
       ].join('\n'),
     });
 
-    // Curriculum Matrix (1 dedicated page)
     blueprints.push({
       index: blueprints.length,
       role: 'curriculum',
@@ -384,7 +377,6 @@ function getSectionBlueprints(
       ].join('\n'),
     });
 
-    // Verified References (1–2 organized pages, strictly 12 to 15 real sources)
     blueprints.push({
       index: blueprints.length,
       role: 'references',
@@ -408,7 +400,6 @@ function getSectionBlueprints(
     return blueprints;
   }
 
-  // Foreign language research blueprints (en, fr, de, it, es) following the exact same 9-part structure
   const L: Record<Exclude<LangCode, 'ar'>, {
     intro: string;
     mabhath: (ord: number, sq: string) => string;
@@ -526,584 +517,574 @@ function getSectionBlueprints(
   return blueprints;
 }
 
-async function startServer() {
-  const app = express();
-  app.use(express.json({ limit: '2mb' }));
+const app = express();
+app.use(express.json({ limit: '2mb' }));
 
-  // Basic security headers (avoid X-Frame-Options because AI Studio uses iframe preview)
-  app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    next();
+// Basic security headers (avoid X-Frame-Options because AI Studio uses iframe preview)
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({ ok: true, status: 'ready' });
+});
+
+// Phone + password authentication helper endpoints (scrypt salted hashes)
+app.post('/api/auth/register', (req: Request, res: Response) => {
+  const fullName = sanitizeText(req.body?.fullName, 120);
+  const phone = sanitizeText(req.body?.phone, 20).replace(/\s+/g, '');
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+  if (fullName.length < 2) {
+    res.status(400).json({ ok: false, error: 'يرجى إدخال الاسم الكامل (حرفين على الأقل).' });
+    return;
+  }
+  if (!EGYPT_PHONE_REGEX.test(phone)) {
+    res.status(400).json({ ok: false, error: 'يرجى إدخال رقم هاتف مصري صحيح يبدأ بـ 01.' });
+    return;
+  }
+  if (password.length < 6) {
+    res.status(400).json({ ok: false, error: 'كلمة المرور يجب أن لا تقل عن 6 أحرف أو أرقام.' });
+    return;
+  }
+  if (phone === ADMIN_PHONE_1 || phone === ADMIN_PHONE_2 || phoneAccounts.has(phone)) {
+    res.status(409).json({ ok: false, error: 'هذا الرقم مسجل بالفعل، يمكنك تسجيل الدخول مباشرة.' });
+    return;
+  }
+  const { salt, hash } = hashPassword(password);
+  phoneAccounts.set(phone, { phone, name: fullName, salt, hash });
+
+  const uid = `phone_${phone}`;
+  const token = signSession({ uid, phone, name: fullName, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
+  res.json({
+    ok: true,
+    token,
+    user: { uid, fullName, phone, authProvider: 'phone', note: PHONE_ACCOUNT_NOTE },
   });
+});
 
-  app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ ok: true, status: 'ready' });
-  });
+app.post('/api/auth/login', (req: Request, res: Response) => {
+  const phone = sanitizeText(req.body?.phone, 20).replace(/\s+/g, '');
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-  // Phone + password authentication helper endpoints (scrypt salted hashes)
-  app.post('/api/auth/register', (req: Request, res: Response) => {
-    const fullName = sanitizeText(req.body?.fullName, 120);
-    const phone = sanitizeText(req.body?.phone, 20).replace(/\s+/g, '');
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!EGYPT_PHONE_REGEX.test(phone)) {
+    res.status(400).json({ ok: false, error: 'يرجى إدخال رقم هاتف مصري صحيح.' });
+    return;
+  }
 
-    if (fullName.length < 2) {
-      res.status(400).json({ ok: false, error: 'يرجى إدخال الاسم الكامل (حرفين على الأقل).' });
-      return;
-    }
-    if (!EGYPT_PHONE_REGEX.test(phone)) {
-      res.status(400).json({ ok: false, error: 'يرجى إدخال رقم هاتف مصري صحيح يبدأ بـ 01.' });
-      return;
-    }
-    if (password.length < 6) {
-      res.status(400).json({ ok: false, error: 'كلمة المرور يجب أن لا تقل عن 6 أحرف أو أرقام.' });
-      return;
-    }
-    if (phone === ADMIN_PHONE_1 || phone === ADMIN_PHONE_2 || phoneAccounts.has(phone)) {
-      res.status(409).json({ ok: false, error: 'هذا الرقم مسجل بالفعل، يمكنك تسجيل الدخول مباشرة.' });
-      return;
-    }
-    const { salt, hash } = hashPassword(password);
-    phoneAccounts.set(phone, { phone, name: fullName, salt, hash });
+  const isAdmin1 = phone === ADMIN_PHONE_1;
+  const isAdmin2 = phone === ADMIN_PHONE_2;
+  const envAdmin2Pass = process.env.ADMIN_2_PASSWORD || '';
+  const admin2PassMatches =
+    isAdmin2 &&
+    Boolean(password) &&
+    (envAdmin2Pass
+      ? password.length === envAdmin2Pass.length &&
+        crypto.timingSafeEqual(Buffer.from(password), Buffer.from(envAdmin2Pass))
+      : verifyPassword(password, ADMIN_2_FALLBACK_SALT, ADMIN_2_FALLBACK_HASH));
 
-    const uid = `phone_${phone}`;
-    const token = signSession({ uid, phone, name: fullName, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
-    res.json({
-      ok: true,
-      token,
-      user: { uid, fullName, phone, authProvider: 'phone', note: PHONE_ACCOUNT_NOTE },
-    });
-  });
+  if (admin2PassMatches) {
+    const uid = `admin_phone_${phone}`;
+    const token = signSession({ uid, phone, name: 'الإدارة', exp: Date.now() + 1000 * 60 * 60 * 24 });
+    res.json({ ok: true, token, user: { uid, fullName: 'الإدارة', phone, authProvider: 'phone', isAdmin: true } });
+    return;
+  }
 
-  app.post('/api/auth/login', (req: Request, res: Response) => {
-    const phone = sanitizeText(req.body?.phone, 20).replace(/\s+/g, '');
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-
-    if (!EGYPT_PHONE_REGEX.test(phone)) {
-      res.status(400).json({ ok: false, error: 'يرجى إدخال رقم هاتف مصري صحيح.' });
-      return;
-    }
-
-    // Check server-configured admin credential match without exposing admin existence on errors
-    const isAdmin1 = phone === ADMIN_PHONE_1;
-    const isAdmin2 = phone === ADMIN_PHONE_2;
-    const envAdmin2Pass = process.env.ADMIN_2_PASSWORD || '';
-    const admin2PassMatches =
-      isAdmin2 &&
-      Boolean(password) &&
-      (envAdmin2Pass
-        ? password.length === envAdmin2Pass.length &&
-          crypto.timingSafeEqual(Buffer.from(password), Buffer.from(envAdmin2Pass))
-        : verifyPassword(password, ADMIN_2_FALLBACK_SALT, ADMIN_2_FALLBACK_HASH));
-
-    if (admin2PassMatches) {
-      const uid = `admin_phone_${phone}`;
-      const token = signSession({ uid, phone, name: 'الإدارة', exp: Date.now() + 1000 * 60 * 60 * 24 });
-      res.json({ ok: true, token, user: { uid, fullName: 'الإدارة', phone, authProvider: 'phone', isAdmin: true } });
-      return;
-    }
-
-    const account = phoneAccounts.get(phone);
-    if (!account || !password || !verifyPassword(password, account.salt, account.hash)) {
-      if (isAdmin1 || isAdmin2) {
-        res.status(401).json({
-          ok: false,
-          error: 'يرجى تسجيل الدخول بحساب Google المعتمد أو التحقق من بيانات الدخول.',
-        });
-        return;
-      }
-      res.status(401).json({ ok: false, error: 'رقم الهاتف أو كلمة المرور غير صحيحة.' });
-      return;
-    }
-
-    const uid = `phone_${account.phone}`;
-    const token = signSession({ uid, phone: account.phone, name: account.name, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
-    res.json({
-      ok: true,
-      token,
-      user: { uid, fullName: account.name, phone: account.phone, authProvider: 'phone', isAdmin: false },
-    });
-  });
-
-  app.post('/api/auth/me', (req: Request, res: Response) => {
-    const authHeader = req.headers.authorization;
-    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
-    const verified = verifySession(token);
-    if (!verified) {
-      res.status(401).json({ ok: false });
-      return;
-    }
-    res.json({ ok: true, user: verified });
-  });
-
-  // ---------------------------------------------------------
-  // Sub-Questions Suggestion (Locked on client until title + payment proof uploaded)
-  // Never leaks API/AI technical errors to students
-  // ---------------------------------------------------------
-  app.post('/api/research/suggest-questions', async (req: Request, res: Response) => {
-    try {
-      const researchTitle = sanitizeText(req.body?.researchTitle, 240);
-      const mainQuestion = sanitizeText(req.body?.mainQuestion, 300);
-      const subjectLabel = sanitizeText(req.body?.subjectLabel, 120);
-      const educationSystem = req.body?.educationSystem === 'languages' ? 'مدارس اللغات' : 'المدارس الحكومية';
-      const language = normalizeLanguage(req.body?.language);
-      const count = Math.min(5, Math.max(3, Number(req.body?.count) || 3));
-      const senderPhone = sanitizeText(req.body?.senderPhone, 20);
-      const hasReceipt = Boolean(req.body?.hasReceipt);
-
-      if (researchTitle.length < 4 || !hasReceipt || !EGYPT_PHONE_REGEX.test(senderPhone)) {
-        res.status(400).json({
-          ok: false,
-          error: 'يرجى إدخال عنوان البحث ورفع صورة إثبات التحويل وإدخال رقم الهاتف المحوّل منه أولاً.',
-        });
-        return;
-      }
-
-      const attempts = buildModelAttempts(undefined, DEFAULT_TEXT_MODEL);
-      if (attempts.length === 0) {
-        res.status(503).json({
-          ok: false,
-          error: 'تعذر تجهيز الاقتراحات في الوقت الحالي. يمكنك كتابة الأسئلة الفرعية يدوياً والمواصلة.',
-        });
-        return;
-      }
-
-      const targetLang = LANG_NAME_MAP[language];
-      const prompt = [
-        `You are helping a 2nd-year Egyptian Baccalaureate student (${educationSystem}) divide a group research project into ${count} distinct, focused sub-questions.`,
-        `Subject: ${subjectLabel}`,
-        `Research Title: ${researchTitle}`,
-        mainQuestion ? `Main Research Question: ${mainQuestion}` : '',
-        `Write EXACTLY ${count} sub-questions strictly in ${targetLang}.`,
-        `Make them natural, age-appropriate for an ambitious high school student, non-overlapping, and directly tied to the research title.`,
-        `Return ONLY a JSON array of ${count} strings.`,
-      ]
-        .filter(Boolean)
-        .join('\n');
-
-      let rawText = '[]';
-      let lastErr: unknown = null;
-      for (const attempt of attempts) {
-        const ai = createGenAIClient(attempt.apiKey);
-        if (!ai) continue;
-        try {
-          const interaction = await ai.interactions.create({
-            model: attempt.model,
-            input: prompt,
-            system_instruction: `Output ONLY valid JSON matching the requested schema. Language must strictly be ${targetLang}.`,
-            generation_config: { thinking_level: attempt.thinkingLevel, max_output_tokens: 2048 },
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema: {
-                type: 'array',
-                items: { type: 'string' },
-              },
-            },
-            store: false,
-          });
-          rawText = interaction.output_text?.trim() || '[]';
-          lastErr = null;
-          break;
-        } catch (err) {
-          lastErr = err;
-          if (isRetryableModelError(err)) continue;
-          throw err;
-        }
-      }
-
-      if (lastErr) {
-        throw lastErr;
-      }
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(rawText);
-      } catch {
-        parsed = [];
-      }
-
-      const questions = Array.isArray(parsed)
-        ? parsed.map((q) => sanitizeText(q, 240)).filter(Boolean).slice(0, count)
-        : [];
-
-      if (questions.length === 0) {
-        res.status(502).json({
-          ok: false,
-          error: 'تعذر توليد الاقتراحات الآن، يرجى المحاولة مرة أخرى أو كتابة الأسئلة يدوياً.',
-        });
-        return;
-      }
-
-      res.json({ ok: true, questions });
-    } catch {
-      // Strictly hide internal errors / API keys / quota terms from student-facing response
-      res.status(500).json({
+  const account = phoneAccounts.get(phone);
+  if (!account || !password || !verifyPassword(password, account.salt, account.hash)) {
+    if (isAdmin1 || isAdmin2) {
+      res.status(401).json({
         ok: false,
-        error: 'تعذر تجهيز الاقتراحات حالياً، يمكنك إعادة المحاولة لاحقاً أو كتابة الأسئلة مباشرة.',
+        error: 'يرجى تسجيل الدخول بحساب Google المعتمد أو التحقق من بيانات الدخول.',
       });
+      return;
     }
-  });
+    res.status(401).json({ ok: false, error: 'رقم الهاتف أو كلمة المرور غير صحيحة.' });
+    return;
+  }
 
-  // ---------------------------------------------------------
-  // Research Blueprint Endpoint (returns the 8 section definitions for chunked generation)
-  // ---------------------------------------------------------
-  app.post('/api/research/blueprint', (req: Request, res: Response) => {
+  const uid = `phone_${account.phone}`;
+  const token = signSession({ uid, phone: account.phone, name: account.name, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
+  res.json({
+    ok: true,
+    token,
+    user: { uid, fullName: account.name, phone: account.phone, authProvider: 'phone', isAdmin: false },
+  });
+});
+
+app.post('/api/auth/me', (req: Request, res: Response) => {
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
+  const verified = verifySession(token);
+  if (!verified) {
+    res.status(401).json({ ok: false });
+    return;
+  }
+  res.json({ ok: true, user: verified });
+});
+
+app.post('/api/research/suggest-questions', async (req: Request, res: Response) => {
+  try {
+    const researchTitle = sanitizeText(req.body?.researchTitle, 240);
+    const mainQuestion = sanitizeText(req.body?.mainQuestion, 300);
+    const subjectLabel = sanitizeText(req.body?.subjectLabel, 120);
+    const educationSystem = req.body?.educationSystem === 'languages' ? 'مدارس اللغات' : 'المدارس الحكومية';
     const language = normalizeLanguage(req.body?.language);
+    const count = Math.min(5, Math.max(3, Number(req.body?.count) || 3));
+    const senderPhone = sanitizeText(req.body?.senderPhone, 20);
+    const hasReceipt = Boolean(req.body?.hasReceipt);
+
+    if (researchTitle.length < 4 || !hasReceipt || !EGYPT_PHONE_REGEX.test(senderPhone)) {
+      res.status(400).json({
+        ok: false,
+        error: 'يرجى إدخال عنوان البحث ورفع صورة إثبات التحويل وإدخال رقم الهاتف المحوّل منه أولاً.',
+      });
+      return;
+    }
+
+    const attempts = buildModelAttempts(undefined, DEFAULT_TEXT_MODEL);
+    if (attempts.length === 0) {
+      res.status(503).json({
+        ok: false,
+        error: 'تعذر تجهيز الاقتراحات في الوقت الحالي. يمكنك كتابة الأسئلة الفرعية يدوياً والمواصلة.',
+      });
+      return;
+    }
+
+    const targetLang = LANG_NAME_MAP[language];
+    const prompt = [
+      `You are helping a 2nd-year Egyptian Baccalaureate student (${educationSystem}) divide a group research project into ${count} distinct, focused sub-questions.`,
+      `Subject: ${subjectLabel}`,
+      `Research Title: ${researchTitle}`,
+      mainQuestion ? `Main Research Question: ${mainQuestion}` : '',
+      `Write EXACTLY ${count} sub-questions strictly in ${targetLang}.`,
+      `Make them natural, age-appropriate for an ambitious high school student, non-overlapping, and directly tied to the research title.`,
+      `Return ONLY a JSON array of ${count} strings.`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    let rawText = '[]';
+    let lastErr: unknown = null;
+    for (const attempt of attempts) {
+      const ai = createGenAIClient(attempt.apiKey);
+      if (!ai) continue;
+      try {
+        const interaction = await ai.interactions.create({
+          model: attempt.model,
+          input: prompt,
+          system_instruction: `Output ONLY valid JSON matching the requested schema. Language must strictly be ${targetLang}.`,
+          generation_config: { thinking_level: attempt.thinkingLevel, max_output_tokens: 2048 },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+          },
+          store: false,
+        });
+        rawText = interaction.output_text?.trim() || '[]';
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (isRetryableModelError(err)) continue;
+        throw err;
+      }
+    }
+
+    if (lastErr) {
+      throw lastErr;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      parsed = [];
+    }
+
+    const questions = Array.isArray(parsed)
+      ? parsed.map((q) => sanitizeText(q, 240)).filter(Boolean).slice(0, count)
+      : [];
+
+    if (questions.length === 0) {
+      res.status(502).json({
+        ok: false,
+        error: 'تعذر توليد الاقتراحات الآن، يرجى المحاولة مرة أخرى أو كتابة الأسئلة يدوياً.',
+      });
+      return;
+    }
+
+    res.json({ ok: true, questions });
+  } catch {
+    res.status(500).json({
+      ok: false,
+      error: 'تعذر تجهيز الاقتراحات حالياً، يمكنك إعادة المحاولة لاحقاً أو كتابة الأسئلة مباشرة.',
+    });
+  }
+});
+
+app.post('/api/research/blueprint', (req: Request, res: Response) => {
+  const language = normalizeLanguage(req.body?.language);
+  const rawMembers = Array.isArray(req.body?.members) ? req.body.members : [];
+  const members = rawMembers.slice(0, 5).map((m: Record<string, unknown>, idx: number) => ({
+    name: sanitizeText(m?.name, 120) || `Student ${idx + 1}`,
+    subQuestion: sanitizeText(m?.subQuestion, 300),
+  }));
+  const sections = getSectionBlueprints(language, members);
+  res.json({ ok: true, sections });
+});
+
+function buildSectionPrompts(
+  params: {
+    educationSystem: string;
+    schoolName: string;
+    subjectLabel: string;
+    researchTitle: string;
+    mainQuestion: string;
+    language: LangCode;
+    sectionIndex: number;
+    members: Array<{ name: string; subQuestion: string }>;
+  }
+) {
+  const allBlueprints = getSectionBlueprints(params.language, params.members);
+  const safeIdx = Math.max(0, Math.min(allBlueprints.length - 1, params.sectionIndex));
+  const blueprint = allBlueprints[safeIdx];
+  const targetLang = LANG_NAME_MAP[params.language];
+  const systemInstruction = [
+    `You are writing ONE cohesive section of a 25–30 page Egyptian Baccalaureate (الصف الثاني الثانوي بنظام البكالوريا المصرية) student research paper.`,
+    `Write strictly in ${targetLang}.`,
+    `CRITICAL AUTHENTIC STUDENT VOICE: Write with the mind, clarity, curiosity, and natural phrasing of a bright, hardworking Egyptian high school / Baccalaureate student doing the research themselves — NOT an AI or overly dramatic professor.`,
+    params.language === 'ar'
+      ? `STRICT STANDARD ARABIC & SPELLING RULE: Write 100% in simple, clean Modern Standard Arabic (فصحى بسيطة وسلسة). ABSOLUTELY FORBIDDEN to use ANY Egyptian colloquial dialect words such as: هيتسببوا, مبقاش, بقه, بقى, عشان, علشان, كده, كدا, بتاع, بتوع, اللي, هيكون, هتكون, مش, أوي, دلوقتي, برضو, جامد, خالص, يعني إيه. Proofread every single Arabic word carefully to avoid typos such as (اختبار instead of اختيار, رقة instead of دقة, خلو instead of خلق, الرحمي instead of الرقمي, البحطي instead of البحثي, جورة instead of جودة, مارة instead of مادة, ندروسها instead of ندرسها).`
+      : '',
+    `ZERO GARBAGE TOKENS RULE: NEVER emit stray HTML tags, random Latin words, partial tokens, or corrupted prefixes/badges anywhere in headings or paragraphs (never emit strings like "small", "simall", "animall", "التحمل القما", "التسجيل الرقم"). Finish the final sentence cleanly with proper punctuation.`,
+    `Connect ideas to real examples from a student's study life, school labs, daily observations in Egypt, and classroom discussions.`,
+    `STRICTLY FORBIDDEN AI CLICHÉS: NEVER use hollow filler phrases like "في عصرنا الحالي", "مما لا شك فيه", "يشهد العالم ثورة هائلة", "يُعد هذا الموضوع من أهم المواضيع", "في الختام يمكننا القول", "وفي ضوء ما سبق", "بناءً على ما تقدم", "نستخلص من ذلك كله", "في هذا الصدد", "it is worth noting", "in today's fast-paced world", "delve into", "tapestry", "realm", "plays a crucial role", or repeated intro templates.`,
+    `Never mention AI, prompts, models, word counts, or formatting instructions.`,
+    `Formatting rules: Use clean Markdown headings (###), well-paced natural paragraphs (3–5 sentences each), focused bullets, and clean Markdown tables when requested. Do NOT wrap output in code fences.`,
+    `Target length: Write substantively around ${blueprint.targetWords} words (minimum ${Math.floor(blueprint.targetWords * 0.85)} words) with zero fluff so every PDF page looks balanced and full. Complete every item and sentence fully without stopping mid-word.`,
+  ].filter(Boolean).join(' ');
+
+  const prompt = [
+    `Research Metadata:`,
+    `- School System: ${params.educationSystem}`,
+    `- School: ${params.schoolName || 'مدرسة ثانوية'}`,
+    `- Subject: ${params.subjectLabel}`,
+    `- Research Title: ${params.researchTitle}`,
+    `- Main Research Question: ${params.mainQuestion}`,
+    `- Group Members (${params.members.length}): ${params.members.map((m, i) => `${i + 1}. ${m.name}${m.subQuestion ? ` (${m.subQuestion})` : ''}`).join(' | ')}`,
+    ``,
+    `Write Section ${safeIdx + 1} of ${allBlueprints.length}:`,
+    `Title: ${blueprint.title}`,
+    blueprint.studentName ? `Assigned Student: ${blueprint.studentName}` : '',
+    blueprint.subQuestion ? `Assigned Sub-Question: ${blueprint.subQuestion}` : '',
+    `Instructions:\n${blueprint.focus}`,
+    `Begin directly with the section content using ### subheadings (do NOT repeat the section title as an H1 or H2).`,
+  ].filter(Boolean).join('\n');
+
+  return { blueprint, systemInstruction, prompt };
+}
+
+app.post('/api/research/generate-section-stream', async (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const sendEvent = (event: string, data: Record<string, unknown>) => {
+    if (res.writableEnded) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
+  try {
+    const overrideApiKey = sanitizeText(req.body?.overrideApiKey, 300);
+    const requestedModel = sanitizeText(req.body?.modelName, 100) || DEFAULT_TEXT_MODEL;
+    const subjectLabel = sanitizeText(req.body?.subjectLabel, 140);
+    const researchTitle = sanitizeText(req.body?.researchTitle, 240);
+    const mainQuestion = sanitizeText(req.body?.mainQuestion, 350);
+    const schoolName = sanitizeText(req.body?.schoolName, 160);
+    const educationSystem = req.body?.educationSystem === 'languages' ? 'Language Schools (مدارس اللغات)' : 'Governmental Schools (المدارس الحكومية)';
+    const language = normalizeLanguage(req.body?.language);
+    const sectionIndex = Math.max(0, Math.min(12, Number(req.body?.sectionIndex) || 0));
     const rawMembers = Array.isArray(req.body?.members) ? req.body.members : [];
-    const members = rawMembers.slice(0, 5).map((m: Record<string, unknown>, idx: number) => ({
+    const members: Array<{ name: string; subQuestion: string }> = rawMembers.slice(0, 5).map((m: Record<string, unknown>, idx: number) => ({
       name: sanitizeText(m?.name, 120) || `Student ${idx + 1}`,
       subQuestion: sanitizeText(m?.subQuestion, 300),
     }));
-    const sections = getSectionBlueprints(language, members);
-    res.json({ ok: true, sections });
-  });
 
-  // ---------------------------------------------------------
-  // Chunked Research Section Generation (Admin workflow only)
-  // Uses SSE streaming so the Admin Panel renders a live word counter & snippet
-  // ---------------------------------------------------------
-  function buildSectionPrompts(
-    params: {
-      educationSystem: string;
-      schoolName: string;
-      subjectLabel: string;
-      researchTitle: string;
-      mainQuestion: string;
-      language: LangCode;
-      sectionIndex: number;
-      members: Array<{ name: string; subQuestion: string }>;
+    if (!researchTitle || !subjectLabel) {
+      sendEvent('error', {
+        alertCode: 'INVALID_REQUEST',
+        alertMessage: 'بيانات البحث الأساسية غير مكتملة لتوليد هذا القسم.',
+      });
+      res.end();
+      return;
     }
-  ) {
-    const allBlueprints = getSectionBlueprints(params.language, params.members);
-    const safeIdx = Math.max(0, Math.min(allBlueprints.length - 1, params.sectionIndex));
-    const blueprint = allBlueprints[safeIdx];
-    const targetLang = LANG_NAME_MAP[params.language];
-    const systemInstruction = [
-      `You are writing ONE cohesive section of a 25–30 page Egyptian Baccalaureate (الصف الثاني الثانوي بنظام البكالوريا المصرية) student research paper.`,
-      `Write strictly in ${targetLang}.`,
-      `CRITICAL AUTHENTIC STUDENT VOICE: Write with the mind, clarity, curiosity, and natural phrasing of a bright, hardworking Egyptian high school / Baccalaureate student doing the research themselves — NOT an AI or overly dramatic professor.`,
-      params.language === 'ar'
-        ? `STRICT STANDARD ARABIC & SPELLING RULE: Write 100% in simple, clean Modern Standard Arabic (فصحى بسيطة وسلسة). ABSOLUTELY FORBIDDEN to use ANY Egyptian colloquial dialect words such as: هيتسببوا, مبقاش, بقه, بقى, عشان, علشان, كده, كدا, بتاع, بتوع, اللي, هيكون, هتكون, مش, أوي, دلوقتي, برضو, جامد, خالص, يعني إيه. Proofread every single Arabic word carefully to avoid typos such as (اختبار instead of اختيار, رقة instead of دقة, خلو instead of خلق, الرحمي instead of الرقمي, البحطي instead of البحثي, جورة instead of جودة, مارة instead of مادة, ندروسها instead of ندرسها).`
-        : '',
-      `ZERO GARBAGE TOKENS RULE: NEVER emit stray HTML tags, random Latin words, partial tokens, or corrupted prefixes/badges anywhere in headings or paragraphs (never emit strings like "small", "simall", "animall", "التحمل القما", "التسجيل الرقم"). Finish the final sentence cleanly with proper punctuation.`,
-      `Connect ideas to real examples from a student's study life, school labs, daily observations in Egypt, and classroom discussions.`,
-      `STRICTLY FORBIDDEN AI CLICHÉS: NEVER use hollow filler phrases like "في عصرنا الحالي", "مما لا شك فيه", "يشهد العالم ثورة هائلة", "يُعد هذا الموضوع من أهم المواضيع", "في الختام يمكننا القول", "وفي ضوء ما سبق", "بناءً على ما تقدم", "نستخلص من ذلك كله", "في هذا الصدد", "it is worth noting", "in today's fast-paced world", "delve into", "tapestry", "realm", "plays a crucial role", or repeated intro templates.`,
-      `Never mention AI, prompts, models, word counts, or formatting instructions.`,
-      `Formatting rules: Use clean Markdown headings (###), well-paced natural paragraphs (3–5 sentences each), focused bullets, and clean Markdown tables when requested. Do NOT wrap output in code fences.`,
-      `Target length: Write substantively around ${blueprint.targetWords} words (minimum ${Math.floor(blueprint.targetWords * 0.85)} words) with zero fluff so every PDF page looks balanced and full. Complete every item and sentence fully without stopping mid-word.`,
-    ].filter(Boolean).join(' ');
 
-    const prompt = [
-      `Research Metadata:`,
-      `- School System: ${params.educationSystem}`,
-      `- School: ${params.schoolName || 'مدرسة ثانوية'}`,
-      `- Subject: ${params.subjectLabel}`,
-      `- Research Title: ${params.researchTitle}`,
-      `- Main Research Question: ${params.mainQuestion}`,
-      `- Group Members (${params.members.length}): ${params.members.map((m, i) => `${i + 1}. ${m.name}${m.subQuestion ? ` (${m.subQuestion})` : ''}`).join(' | ')}`,
-      ``,
-      `Write Section ${safeIdx + 1} of ${allBlueprints.length}:`,
-      `Title: ${blueprint.title}`,
-      blueprint.studentName ? `Assigned Student: ${blueprint.studentName}` : '',
-      blueprint.subQuestion ? `Assigned Sub-Question: ${blueprint.subQuestion}` : '',
-      `Instructions:\n${blueprint.focus}`,
-      `Begin directly with the section content using ### subheadings (do NOT repeat the section title as an H1 or H2).`,
-    ].filter(Boolean).join('\n');
+    const attempts = buildModelAttempts(overrideApiKey, requestedModel);
+    if (attempts.length === 0) {
+      sendEvent('error', {
+        alertCode: 'MISSING_KEY',
+        alertMessage: 'لا يوجد مفتاح API متاح حالياً في إعدادات النظام أو الخادم.',
+      });
+      res.end();
+      return;
+    }
 
-    return { blueprint, systemInstruction, prompt };
-  }
+    const { blueprint, systemInstruction, prompt } = buildSectionPrompts({
+      educationSystem,
+      schoolName,
+      subjectLabel,
+      researchTitle,
+      mainQuestion,
+      language,
+      sectionIndex,
+      members,
+    });
 
-  app.post('/api/research/generate-section-stream', async (req: Request, res: Response) => {
-    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.flushHeaders?.();
+    let fullText = '';
+    let modelUsed = attempts[0].model;
+    let lastError: unknown = null;
 
-    const sendEvent = (event: string, data: Record<string, unknown>) => {
-      if (res.writableEnded) return;
-      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-    };
+    for (let idx = 0; idx < attempts.length; idx++) {
+      const attempt = attempts[idx];
+      const ai = createGenAIClient(attempt.apiKey);
+      if (!ai) continue;
 
-    try {
-      const overrideApiKey = sanitizeText(req.body?.overrideApiKey, 300);
-      const requestedModel = sanitizeText(req.body?.modelName, 100) || DEFAULT_TEXT_MODEL;
-      const subjectLabel = sanitizeText(req.body?.subjectLabel, 140);
-      const researchTitle = sanitizeText(req.body?.researchTitle, 240);
-      const mainQuestion = sanitizeText(req.body?.mainQuestion, 350);
-      const schoolName = sanitizeText(req.body?.schoolName, 160);
-      const educationSystem = req.body?.educationSystem === 'languages' ? 'Language Schools (مدارس اللغات)' : 'Governmental Schools (المدارس الحكومية)';
-      const language = normalizeLanguage(req.body?.language);
-      const sectionIndex = Math.max(0, Math.min(12, Number(req.body?.sectionIndex) || 0));
-      const rawMembers = Array.isArray(req.body?.members) ? req.body.members : [];
-      const members: Array<{ name: string; subQuestion: string }> = rawMembers.slice(0, 5).map((m: Record<string, unknown>, idx: number) => ({
-        name: sanitizeText(m?.name, 120) || `Student ${idx + 1}`,
-        subQuestion: sanitizeText(m?.subQuestion, 300),
-      }));
-
-      if (!researchTitle || !subjectLabel) {
-        sendEvent('error', {
-          alertCode: 'INVALID_REQUEST',
-          alertMessage: 'بيانات البحث الأساسية غير مكتملة لتوليد هذا القسم.',
-        });
-        res.end();
-        return;
-      }
-
-      const attempts = buildModelAttempts(overrideApiKey, requestedModel);
-      if (attempts.length === 0) {
-        sendEvent('error', {
-          alertCode: 'MISSING_KEY',
-          alertMessage: 'لا يوجد مفتاح API متاح حالياً في إعدادات النظام أو الخادم.',
-        });
-        res.end();
-        return;
-      }
-
-      const { blueprint, systemInstruction, prompt } = buildSectionPrompts({
-        educationSystem,
-        schoolName,
-        subjectLabel,
-        researchTitle,
-        mainQuestion,
-        language,
+      modelUsed = attempt.model;
+      fullText = '';
+      sendEvent('start', {
         sectionIndex,
-        members,
+        title: blueprint.title,
+        targetWords: blueprint.targetWords,
+        model: attempt.model,
       });
 
-      let fullText = '';
-      let modelUsed = attempts[0].model;
-      let lastError: unknown = null;
-
-      for (let idx = 0; idx < attempts.length; idx++) {
-        const attempt = attempts[idx];
-        const ai = createGenAIClient(attempt.apiKey);
-        if (!ai) continue;
-
-        modelUsed = attempt.model;
-        fullText = '';
-        sendEvent('start', {
-          sectionIndex,
-          title: blueprint.title,
-          targetWords: blueprint.targetWords,
+      try {
+        const stream = await ai.interactions.create({
           model: attempt.model,
+          input: prompt,
+          system_instruction: systemInstruction,
+          generation_config: { thinking_level: attempt.thinkingLevel, max_output_tokens: 6144 },
+          stream: true,
+          store: false,
         });
 
-        try {
-          const stream = await ai.interactions.create({
-            model: attempt.model,
-            input: prompt,
-            system_instruction: systemInstruction,
-            generation_config: { thinking_level: attempt.thinkingLevel, max_output_tokens: 6144 },
-            stream: true,
-            store: false,
-          });
-
-          for await (const event of stream) {
-            if (event.event_type === 'step.delta' && event.delta.type === 'text' && event.delta.text) {
-              fullText += event.delta.text;
-              sendEvent('delta', {
-                text: event.delta.text,
-                sectionWords: countWords(fullText),
-              });
-            }
-          }
-
-          if (fullText.trim().length >= 120) {
-            lastError = null;
-            break;
-          }
-          lastError = new Error('EMPTY_OUTPUT');
-        } catch (err) {
-          lastError = err;
-          const nextAttempt = attempts[idx + 1];
-          if (isRetryableModelError(err) && nextAttempt) {
-            const reason = nextAttempt.usingServerFallback && !attempt.usingServerFallback
-              ? 'تعذر استخدام المفتاح المخصص مع هذا النموذج، جاري المتابعة تلقائياً عبر المفتاح الافتراضي للخادم.'
-              : `النموذج (${attempt.model}) غير متاح حالياً، جاري التبديل تلقائياً إلى (${nextAttempt.model}).`;
-            sendEvent('fallback', {
-              from: attempt.model,
-              to: nextAttempt.model,
-              reason,
+        for await (const event of stream) {
+          if (event.event_type === 'step.delta' && event.delta.type === 'text' && event.delta.text) {
+            fullText += event.delta.text;
+            sendEvent('delta', {
+              text: event.delta.text,
+              sectionWords: countWords(fullText),
             });
-            continue;
           }
+        }
+
+        if (fullText.trim().length >= 120) {
+          lastError = null;
           break;
         }
-      }
-
-      const content = fullText.trim();
-      if (!content || content.length < 120) {
-        if (lastError) {
-          const classified = classifyGeminiError(lastError, modelUsed);
-          sendEvent('error', { alertCode: classified.code, alertMessage: classified.adminMessage });
-        } else {
-          sendEvent('error', {
-            alertCode: 'EMPTY_OUTPUT',
-            alertMessage: `عاد القسم رقم ${sectionIndex + 1} بمحتوى قصير جداً أو فارغ.`,
+        lastError = new Error('EMPTY_OUTPUT');
+      } catch (err) {
+        lastError = err;
+        const nextAttempt = attempts[idx + 1];
+        if (isRetryableModelError(err) && nextAttempt) {
+          const reason = nextAttempt.usingServerFallback && !attempt.usingServerFallback
+            ? 'تعذر استخدام المفتاح المخصص مع هذا النموذج، جاري المتابعة تلقائياً عبر المفتاح الافتراضي للخادم.'
+            : `النموذج (${attempt.model}) غير متاح حالياً، جاري التبديل تلقائياً إلى (${nextAttempt.model}).`;
+          sendEvent('fallback', {
+            from: attempt.model,
+            to: nextAttempt.model,
+            reason,
           });
+          continue;
         }
-        res.end();
-        return;
+        break;
       }
-
-      sendEvent('done', {
-        section: {
-          sectionIndex,
-          title: blueprint.title,
-          content,
-          language,
-          wordCount: countWords(content),
-          modelUsed,
-        },
-      });
-      res.end();
-    } catch (error) {
-      const classified = classifyGeminiError(error);
-      sendEvent('error', { alertCode: classified.code, alertMessage: classified.adminMessage });
-      res.end();
     }
-  });
 
-  app.post('/api/research/generate-section', async (req: Request, res: Response) => {
-    try {
-      const overrideApiKey = sanitizeText(req.body?.overrideApiKey, 300);
-      const requestedModel = sanitizeText(req.body?.modelName, 100) || DEFAULT_TEXT_MODEL;
-      const subjectLabel = sanitizeText(req.body?.subjectLabel, 140);
-      const researchTitle = sanitizeText(req.body?.researchTitle, 240);
-      const mainQuestion = sanitizeText(req.body?.mainQuestion, 350);
-      const schoolName = sanitizeText(req.body?.schoolName, 160);
-      const educationSystem = req.body?.educationSystem === 'languages' ? 'Language Schools (مدارس اللغات)' : 'Governmental Schools (المدارس الحكومية)';
-      const language = normalizeLanguage(req.body?.language);
-      const sectionIndex = Math.max(0, Math.min(12, Number(req.body?.sectionIndex) || 0));
-      const rawMembers = Array.isArray(req.body?.members) ? req.body.members : [];
-      const members: Array<{ name: string; subQuestion: string }> = rawMembers.slice(0, 5).map((m: Record<string, unknown>, idx: number) => ({
-        name: sanitizeText(m?.name, 120) || `Student ${idx + 1}`,
-        subQuestion: sanitizeText(m?.subQuestion, 300),
-      }));
-
-      if (!researchTitle || !subjectLabel) {
-        res.status(400).json({
-          ok: false,
-          alertCode: 'INVALID_REQUEST',
-          alertMessage: 'بيانات البحث الأساسية غير مكتملة لتوليد هذا القسم.',
-        });
-        return;
-      }
-
-      const attempts = buildModelAttempts(overrideApiKey, requestedModel);
-      if (attempts.length === 0) {
-        res.status(503).json({
-          ok: false,
-          alertCode: 'MISSING_KEY',
-          alertMessage: 'لا يوجد مفتاح API متاح حالياً في إعدادات النظام أو الخادم.',
-        });
-        return;
-      }
-
-      const { blueprint, systemInstruction, prompt } = buildSectionPrompts({
-        educationSystem,
-        schoolName,
-        subjectLabel,
-        researchTitle,
-        mainQuestion,
-        language,
-        sectionIndex,
-        members,
-      });
-
-      let content = '';
-      let modelUsed = attempts[0].model;
-      let lastError: unknown = null;
-
-      for (const attempt of attempts) {
-        const ai = createGenAIClient(attempt.apiKey);
-        if (!ai) continue;
-        modelUsed = attempt.model;
-        try {
-          const interaction = await ai.interactions.create({
-            model: attempt.model,
-            input: prompt,
-            system_instruction: systemInstruction,
-            generation_config: { thinking_level: attempt.thinkingLevel, max_output_tokens: 6144 },
-            store: false,
-          });
-          content = (interaction.output_text || '').trim();
-          if (content.length >= 120) {
-            lastError = null;
-            break;
-          }
-          lastError = new Error('EMPTY_OUTPUT');
-        } catch (err) {
-          lastError = err;
-          if (isRetryableModelError(err)) continue;
-          throw err;
-        }
-      }
-
-      if (!content || content.length < 120) {
-        if (lastError && lastError instanceof Error && lastError.message !== 'EMPTY_OUTPUT') {
-          const classified = classifyGeminiError(lastError, modelUsed);
-          res.status(502).json({
-            ok: false,
-            alertCode: classified.code,
-            alertMessage: classified.adminMessage,
-          });
-          return;
-        }
-        res.status(502).json({
-          ok: false,
+    const content = fullText.trim();
+    if (!content || content.length < 120) {
+      if (lastError) {
+        const classified = classifyGeminiError(lastError, modelUsed);
+        sendEvent('error', { alertCode: classified.code, alertMessage: classified.adminMessage });
+      } else {
+        sendEvent('error', {
           alertCode: 'EMPTY_OUTPUT',
           alertMessage: `عاد القسم رقم ${sectionIndex + 1} بمحتوى قصير جداً أو فارغ.`,
         });
+      }
+      res.end();
+      return;
+    }
+
+    sendEvent('done', {
+      section: {
+        sectionIndex,
+        title: blueprint.title,
+        content,
+        language,
+        wordCount: countWords(content),
+        modelUsed,
+      },
+    });
+    res.end();
+  } catch (error) {
+    const classified = classifyGeminiError(error);
+    sendEvent('error', { alertCode: classified.code, alertMessage: classified.adminMessage });
+    res.end();
+  }
+});
+
+app.post('/api/research/generate-section', async (req: Request, res: Response) => {
+  try {
+    const overrideApiKey = sanitizeText(req.body?.overrideApiKey, 300);
+    const requestedModel = sanitizeText(req.body?.modelName, 100) || DEFAULT_TEXT_MODEL;
+    const subjectLabel = sanitizeText(req.body?.subjectLabel, 140);
+    const researchTitle = sanitizeText(req.body?.researchTitle, 240);
+    const mainQuestion = sanitizeText(req.body?.mainQuestion, 350);
+    const schoolName = sanitizeText(req.body?.schoolName, 160);
+    const educationSystem = req.body?.educationSystem === 'languages' ? 'Language Schools (مدارس اللغات)' : 'Governmental Schools (المدارس الحكومية)';
+    const language = normalizeLanguage(req.body?.language);
+    const sectionIndex = Math.max(0, Math.min(12, Number(req.body?.sectionIndex) || 0));
+    const rawMembers = Array.isArray(req.body?.members) ? req.body.members : [];
+    const members: Array<{ name: string; subQuestion: string }> = rawMembers.slice(0, 5).map((m: Record<string, unknown>, idx: number) => ({
+      name: sanitizeText(m?.name, 120) || `Student ${idx + 1}`,
+      subQuestion: sanitizeText(m?.subQuestion, 300),
+    }));
+
+    if (!researchTitle || !subjectLabel) {
+      res.status(400).json({
+        ok: false,
+        alertCode: 'INVALID_REQUEST',
+        alertMessage: 'بيانات البحث الأساسية غير مكتملة لتوليد هذا القسم.',
+      });
+      return;
+    }
+
+    const attempts = buildModelAttempts(overrideApiKey, requestedModel);
+    if (attempts.length === 0) {
+      res.status(503).json({
+        ok: false,
+        alertCode: 'MISSING_KEY',
+        alertMessage: 'لا يوجد مفتاح API متاح حالياً في إعدادات النظام أو الخادم.',
+      });
+      return;
+    }
+
+    const { blueprint, systemInstruction, prompt } = buildSectionPrompts({
+      educationSystem,
+      schoolName,
+      subjectLabel,
+      researchTitle,
+      mainQuestion,
+      language,
+      sectionIndex,
+      members,
+    });
+
+    let content = '';
+    let modelUsed = attempts[0].model;
+    let lastError: unknown = null;
+
+    for (const attempt of attempts) {
+      const ai = createGenAIClient(attempt.apiKey);
+      if (!ai) continue;
+      modelUsed = attempt.model;
+      try {
+        const interaction = await ai.interactions.create({
+          model: attempt.model,
+          input: prompt,
+          system_instruction: systemInstruction,
+          generation_config: { thinking_level: attempt.thinkingLevel, max_output_tokens: 6144 },
+          store: false,
+        });
+        content = (interaction.output_text || '').trim();
+        if (content.length >= 120) {
+          lastError = null;
+          break;
+        }
+        lastError = new Error('EMPTY_OUTPUT');
+      } catch (err) {
+        lastError = err;
+        if (isRetryableModelError(err)) continue;
+        throw err;
+      }
+    }
+
+    if (!content || content.length < 120) {
+      if (lastError && lastError instanceof Error && lastError.message !== 'EMPTY_OUTPUT') {
+        const classified = classifyGeminiError(lastError, modelUsed);
+        res.status(502).json({
+          ok: false,
+          alertCode: classified.code,
+          alertMessage: classified.adminMessage,
+        });
         return;
       }
-
-      res.json({
-        ok: true,
-        section: {
-          sectionIndex,
-          title: blueprint.title,
-          content,
-          language,
-          wordCount: countWords(content),
-          modelUsed,
-        },
-      });
-    } catch (error) {
-      const classified = classifyGeminiError(error);
       res.status(502).json({
         ok: false,
-        alertCode: classified.code,
-        alertMessage: classified.adminMessage,
+        alertCode: 'EMPTY_OUTPUT',
+        alertMessage: `عاد القسم رقم ${sectionIndex + 1} بمحتوى قصير جداً أو فارغ.`,
       });
+      return;
     }
-  });
 
-  // Vite dev middleware or static dist serving
-  if (!IS_PROD) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+    res.json({
+      ok: true,
+      section: {
+        sectionIndex,
+        title: blueprint.title,
+        content,
+        language,
+        wordCount: countWords(content),
+        modelUsed,
+      },
     });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      const indexFile = path.join(distDir, 'index.html');
-      if (fs.existsSync(indexFile)) {
-        res.sendFile(indexFile);
-      } else {
-        res.status(404).send('Build not found.');
-      }
+  } catch (error) {
+    const classified = classifyGeminiError(error);
+    res.status(502).json({
+      ok: false,
+      alertCode: classified.code,
+      alertMessage: classified.adminMessage,
     });
   }
+});
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Ektebly server running on http://localhost:${PORT}`);
-  });
+async function startServer() {
+  if (!process.env.VERCEL) {
+    if (!IS_PROD) {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distDir = path.resolve(__dirname, 'dist');
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        const indexFile = path.join(distDir, 'index.html');
+        if (fs.existsSync(indexFile)) {
+          res.sendFile(indexFile);
+        } else {
+          res.status(404).send('Build not found.');
+        }
+      });
+    }
+
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Ektebly server running on http://localhost:${PORT}`);
+    });
+  }
 }
 
 void startServer();
+
+export default app;

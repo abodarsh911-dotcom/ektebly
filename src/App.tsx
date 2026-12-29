@@ -1,0 +1,227 @@
+import { useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { AdminPanel } from './components/AdminPanel';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { LoginScreen } from './components/LoginScreen';
+import { MyOrders } from './components/MyOrders';
+import { ActiveTab, Navbar } from './components/Navbar';
+import { OrderBuilder } from './components/OrderBuilder';
+import { WhatsAppButton } from './components/WhatsAppButton';
+import { auth, googleProvider } from './lib/firebase';
+import {
+  checkIsAdmin,
+  ensureUserProfile,
+  fetchPricingSettings,
+} from './services/firestoreService';
+import { DEFAULT_PRICING_SETTINGS, PricingSettings } from './types';
+
+interface PhoneSessionUser {
+  uid: string;
+  fullName: string;
+  phone: string;
+  isAdmin?: boolean;
+}
+
+export default function App() {
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [phoneUser, setPhoneUser] = useState<PhoneSessionUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [activeTab, setActiveTab] = useState<ActiveTab>('single');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [pricingSettings, setPricingSettings] = useState<PricingSettings>(DEFAULT_PRICING_SETTINGS);
+  const phoneAdminRef = useRef(false);
+
+  useEffect(() => {
+    phoneAdminRef.current = Boolean(phoneUser?.isAdmin);
+  }, [phoneUser]);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      if (user) {
+        try {
+          await ensureUserProfile({
+            uid: user.uid,
+            fullName: user.displayName || user.email?.split('@')[0] || 'طالب جديد',
+            email: user.email || undefined,
+            authProvider: 'google',
+          });
+        } catch {
+          // Profile creation deferred if network is offline momentarily
+        }
+        const [adminStatus, livePricing] = await Promise.all([
+          checkIsAdmin(user.uid, user.email, user.emailVerified),
+          fetchPricingSettings(),
+        ]);
+        setIsAdmin(adminStatus);
+        setPricingSettings(livePricing);
+      } else if (!phoneAdminRef.current) {
+        setIsAdmin(false);
+      }
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  const handleGoogleSignIn = async () => {
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      await signInWithPopup(auth, googleProvider);
+      setPhoneUser(null);
+      setActiveTab('single');
+    } catch {
+      setAuthError('تعذر إتمام تسجيل الدخول بحساب Google. يرجى المحاولة مجدداً.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handlePhoneAuth = async (
+    mode: 'login' | 'register',
+    payload: { fullName?: string; phone: string; password: string }
+  ) => {
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = (await response.json()) as {
+        ok: boolean;
+        error?: string;
+        user?: PhoneSessionUser;
+      };
+      if (!data.ok || !data.user) {
+        setAuthError(data.error || 'تعذر تسجيل الدخول، يرجى التحقق من البيانات.');
+        return;
+      }
+      setPhoneUser(data.user);
+      if (data.user.isAdmin) {
+        setIsAdmin(true);
+      }
+      setActiveTab('single');
+    } catch {
+      setAuthError('تعذر الاتصال بالخادم حالياً، يمكنك الدخول بحساب Google.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      if (firebaseUser) {
+        await signOut(auth);
+      }
+    } catch {
+      // Ignore sign out error
+    }
+    setPhoneUser(null);
+    setIsAdmin(false);
+    setActiveTab('single');
+  };
+
+  const isAuthenticated = Boolean(firebaseUser || phoneUser);
+  const displayName =
+    firebaseUser?.displayName ||
+    firebaseUser?.email?.split('@')[0] ||
+    phoneUser?.fullName ||
+    'طالب';
+  const contact = firebaseUser?.email || phoneUser?.phone || '';
+  const activeUid = firebaseUser?.uid || phoneUser?.uid || '';
+
+  if (!authReady) {
+    return (
+      <div dir="rtl" className="min-h-screen bg-[#0B0F17] flex items-center justify-center">
+        <div className="text-sm font-semibold text-[#94A3B8]">جاري تجهيز المنصة...</div>
+      </div>
+    );
+  }
+
+  return (
+    <ErrorBoundary>
+      <div dir="rtl" className="min-h-screen bg-[#0B0F17] text-[#F1F5F9] flex flex-col">
+        {!isAuthenticated ? (
+          <LoginScreen
+            onGoogleSignIn={handleGoogleSignIn}
+            onPhoneAuth={handlePhoneAuth}
+            isLoading={authLoading}
+            errorMsg={authError}
+          />
+        ) : (
+          <>
+            <Navbar
+              activeTab={activeTab}
+              onChangeTab={(tab) => {
+                if (tab === 'admin' && !isAdmin) return;
+                setActiveTab(tab);
+              }}
+              userName={displayName}
+              isAdmin={isAdmin}
+              onSignOut={() => void handleSignOut()}
+            />
+
+            <main className="flex-1 pb-20">
+              {activeTab === 'single' && (
+                <OrderBuilder
+                  packageType="single"
+                  pricingSettings={pricingSettings}
+                  userName={displayName}
+                  userContact={contact}
+                  canWriteCloud={Boolean(firebaseUser)}
+                  onRequireGoogleSync={() => void handleGoogleSignIn()}
+                  onOrderSubmitted={() => setActiveTab('orders')}
+                />
+              )}
+
+              {activeTab === 'bundle4' && (
+                <OrderBuilder
+                  packageType="bundle4"
+                  pricingSettings={pricingSettings}
+                  userName={displayName}
+                  userContact={contact}
+                  canWriteCloud={Boolean(firebaseUser)}
+                  onRequireGoogleSync={() => void handleGoogleSignIn()}
+                  onOrderSubmitted={() => setActiveTab('orders')}
+                />
+              )}
+
+              {activeTab === 'orders' && (
+                <MyOrders
+                  uid={activeUid}
+                  canWriteCloud={Boolean(firebaseUser)}
+                  onRequireGoogleSync={() => void handleGoogleSignIn()}
+                  onStartNewOrder={() => setActiveTab('single')}
+                />
+              )}
+
+              {activeTab === 'admin' && isAdmin && (
+                <AdminPanel
+                  pricingSettings={pricingSettings}
+                  onPricingUpdated={setPricingSettings}
+                  hasCloudAuth={Boolean(firebaseUser)}
+                  onRequireGoogleSync={() => void handleGoogleSignIn()}
+                />
+              )}
+            </main>
+
+            <footer className="border-t border-white/[0.08] bg-[#111726]/60">
+              <div className="max-w-7xl mx-auto px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
+                <span>اكتب لي — منصة أبحاث البكالوريا المصرية</span>
+                <span className="font-mono tabular-nums">الدعم الفني المباشر: 01278587614</span>
+              </div>
+            </footer>
+          </>
+        )}
+
+        {/* Floating WhatsApp Support Button across ALL pages */}
+        <WhatsAppButton />
+      </div>
+    </ErrorBoundary>
+  );
+}

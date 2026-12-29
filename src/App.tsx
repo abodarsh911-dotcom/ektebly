@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
-  signInWithCustomToken,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import { AdminPanel } from './components/AdminPanel';
@@ -28,6 +30,13 @@ interface PhoneSessionUser {
   isAdmin?: boolean;
 }
 
+const EGYPT_PHONE_REGEX = /^01[0125]\d{8}$/;
+const phoneToInternalEmail = (phone: string) => `${phone}@phone.ektebly.app`;
+const isInternalPhoneEmail = (email?: string | null) =>
+  Boolean(email && email.endsWith('@phone.ektebly.app'));
+const extractPhoneFromEmail = (email?: string | null) =>
+  email && isInternalPhoneEmail(email) ? email.replace('@phone.ektebly.app', '') : '';
+
 export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [phoneUser, setPhoneUser] = useState<PhoneSessionUser | null>(null);
@@ -47,12 +56,18 @@ export default function App() {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
+        const isPhoneEmail = isInternalPhoneEmail(user.email);
+        const extractedPhone = extractPhoneFromEmail(user.email);
         try {
           await ensureUserProfile({
             uid: user.uid,
-            fullName: user.displayName || user.email?.split('@')[0] || 'طالب جديد',
-            email: user.email || undefined,
-            authProvider: user.email ? 'google' : 'phone',
+            fullName:
+              user.displayName ||
+              (isPhoneEmail ? extractedPhone : user.email?.split('@')[0]) ||
+              'طالب جديد',
+            email: isPhoneEmail ? undefined : user.email || undefined,
+            phone: isPhoneEmail ? extractedPhone : undefined,
+            authProvider: isPhoneEmail ? 'phone' : 'google',
           });
         } catch {
           // Profile creation deferred if network is offline momentarily
@@ -91,39 +106,80 @@ export default function App() {
   ) => {
     setAuthLoading(true);
     setAuthError('');
+    const cleanPhone = payload.phone.trim().replace(/\s+/g, '');
+    const cleanName = (payload.fullName || '').trim();
+    const password = payload.password;
+
+    if (!EGYPT_PHONE_REGEX.test(cleanPhone)) {
+      setAuthError('يرجى إدخال رقم هاتف مصري صحيح يبدأ بـ 01.');
+      setAuthLoading(false);
+      return;
+    }
+    if (mode === 'register' && cleanName.length < 2) {
+      setAuthError('يرجى إدخال الاسم الكامل (حرفين على الأقل).');
+      setAuthLoading(false);
+      return;
+    }
+    if (password.length < 6) {
+      setAuthError('كلمة المرور يجب أن لا تقل عن 6 أحرف أو أرقام.');
+      setAuthLoading(false);
+      return;
+    }
+
+    const internalEmail = phoneToInternalEmail(cleanPhone);
+
     try {
-      const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = (await response.json()) as {
-        ok: boolean;
-        error?: string;
-        customToken?: string | null;
-        user?: PhoneSessionUser;
-      };
-      if (!data.ok || !data.user) {
-        setAuthError(data.error || 'تعذر تسجيل الدخول، يرجى التحقق من البيانات.');
-        return;
-      }
-
-      if (data.customToken) {
+      if (mode === 'register') {
+        const cred = await createUserWithEmailAndPassword(auth, internalEmail, password);
         try {
-          await signInWithCustomToken(auth, data.customToken);
+          await updateProfile(cred.user, { displayName: cleanName });
         } catch {
-          // Fallback to local phone session if custom token sign-in fails
+          // Ignore display name update error
         }
-      }
-
-      setPhoneUser(data.user);
-      if (data.user.isAdmin) {
-        setIsAdmin(true);
+        try {
+          await ensureUserProfile({
+            uid: cred.user.uid,
+            fullName: cleanName,
+            phone: cleanPhone,
+            authProvider: 'phone',
+          });
+        } catch {
+          // Deferred to auth listener
+        }
+        setPhoneUser({
+          uid: cred.user.uid,
+          fullName: cleanName,
+          phone: cleanPhone,
+          isAdmin: false,
+        });
+      } else {
+        const cred = await signInWithEmailAndPassword(auth, internalEmail, password);
+        setPhoneUser({
+          uid: cred.user.uid,
+          fullName: cred.user.displayName || cleanPhone,
+          phone: cleanPhone,
+          isAdmin: false,
+        });
       }
       setActiveTab('single');
-    } catch {
-      setAuthError('تعذر الاتصال بالخادم حالياً، يمكنك الدخول بحساب Google.');
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: string }).code)
+          : '';
+      if (code === 'auth/email-already-in-use') {
+        setAuthError('هذا الرقم مسجل بالفعل، يمكنك تسجيل الدخول مباشرة.');
+      } else if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        setAuthError('رقم الهاتف أو كلمة المرور غير صحيحة.');
+      } else if (code === 'auth/too-many-requests') {
+        setAuthError('تمت محاولات كثيرة، يرجى الانتظار قليلاً والمحاولة مرة أخرى.');
+      } else {
+        setAuthError('تعذر إتمام العملية حالياً، يرجى المحاولة مرة أخرى.');
+      }
     } finally {
       setAuthLoading(false);
     }
@@ -145,10 +201,14 @@ export default function App() {
   const isAuthenticated = Boolean(firebaseUser || phoneUser);
   const displayName =
     firebaseUser?.displayName ||
-    firebaseUser?.email?.split('@')[0] ||
     phoneUser?.fullName ||
+    (isInternalPhoneEmail(firebaseUser?.email)
+      ? extractPhoneFromEmail(firebaseUser?.email)
+      : firebaseUser?.email?.split('@')[0]) ||
     'طالب';
-  const contact = firebaseUser?.email || phoneUser?.phone || '';
+  const contact = isInternalPhoneEmail(firebaseUser?.email)
+    ? extractPhoneFromEmail(firebaseUser?.email)
+    : firebaseUser?.email || phoneUser?.phone || '';
   const activeUid = firebaseUser?.uid || phoneUser?.uid || '';
 
   if (!authReady) {

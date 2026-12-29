@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  signInWithCustomToken,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { AdminPanel } from './components/AdminPanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginScreen } from './components/LoginScreen';
@@ -46,7 +52,7 @@ export default function App() {
             uid: user.uid,
             fullName: user.displayName || user.email?.split('@')[0] || 'طالب جديد',
             email: user.email || undefined,
-            authProvider: 'google',
+            authProvider: user.email ? 'google' : 'phone',
           });
         } catch {
           // Profile creation deferred if network is offline momentarily
@@ -55,7 +61,7 @@ export default function App() {
           checkIsAdmin(user.uid, user.email, user.emailVerified),
           fetchPricingSettings(),
         ]);
-        setIsAdmin(adminStatus);
+        setIsAdmin(adminStatus || phoneAdminRef.current);
         setPricingSettings(livePricing);
       } else if (!phoneAdminRef.current) {
         setIsAdmin(false);
@@ -95,12 +101,22 @@ export default function App() {
       const data = (await response.json()) as {
         ok: boolean;
         error?: string;
+        customToken?: string | null;
         user?: PhoneSessionUser;
       };
       if (!data.ok || !data.user) {
         setAuthError(data.error || 'تعذر تسجيل الدخول، يرجى التحقق من البيانات.');
         return;
       }
+
+      if (data.customToken) {
+        try {
+          await signInWithCustomToken(auth, data.customToken);
+        } catch {
+          // Fallback to local phone session if custom token sign-in fails
+        }
+      }
+
       setPhoneUser(data.user);
       if (data.user.isAdmin) {
         setIsAdmin(true);

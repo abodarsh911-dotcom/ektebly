@@ -314,7 +314,16 @@ export async function createResearchOrder(
   }
 
   // Upload receipt image to Storage or orders/{orderId}/attachments/receipt
-  await uploadReceiptImage(orderId, uid, receiptFile);
+ const { receiptRef } = await uploadReceiptImage(orderId, uid, receiptFile);
+try {
+  await updateDoc(doc(db, 'orders', orderId), {
+    receiptRef,
+    updatedAt: serverTimestamp(),
+  });
+} catch {
+  // Non-fatal; fallback checks subcollection automatically
+}
+
 
   // Increment ordersCount on user profile safely
   try {

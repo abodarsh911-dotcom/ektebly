@@ -223,7 +223,50 @@ interface PhoneAccount {
   hash: string;
 }
 
-const phoneAccounts = new Map<string, PhoneAccount>();
+// Firestore REST API helpers (persistent phone accounts)
+const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'elemental-acrobat-r4flp';
+const FIRESTORE_DATABASE_ID =
+  process.env.FIRESTORE_DATABASE_ID || 'ai-studio-2ca43d68-d894-43a8-9125-a0f4b7d59096';
+const PHONE_ACCOUNTS_URL = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/${FIRESTORE_DATABASE_ID}/documents/phone_accounts`;
+
+async function getPhoneAccount(phone: string): Promise<PhoneAccount | null> {
+  const res = await fetch(`${PHONE_ACCOUNTS_URL}/${encodeURIComponent(phone)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Firestore read failed: ${res.status}`);
+  const data = (await res.json()) as {
+    fields?: {
+      phone?: { stringValue?: string };
+      name?: { stringValue?: string };
+      salt?: { stringValue?: string };
+      hash?: { stringValue?: string };
+    };
+  };
+  const f = data.fields;
+  if (!f?.salt?.stringValue || !f?.hash?.stringValue) return null;
+  return {
+    phone: f.phone?.stringValue || phone,
+    name: f.name?.stringValue || '',
+    salt: f.salt.stringValue,
+    hash: f.hash.stringValue,
+  };
+}
+
+async function savePhoneAccount(account: PhoneAccount): Promise<void> {
+  const res = await fetch(`${PHONE_ACCOUNTS_URL}/${encodeURIComponent(account.phone)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fields: {
+        phone: { stringValue: account.phone },
+        name: { stringValue: account.name },
+        salt: { stringValue: account.salt },
+        hash: { stringValue: account.hash },
+        createdAt: { stringValue: new Date().toISOString() },
+      },
+    }),
+  });
+  if (!res.ok) throw new Error(`Firestore write failed: ${res.status}`);
+}
 
 function hashPassword(password: string, salt?: string): { salt: string; hash: string } {
   const useSalt = salt || crypto.randomBytes(16).toString('hex');
@@ -531,87 +574,102 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ ok: true, status: 'ready' });
 });
 
-// Phone + password authentication helper endpoints (scrypt salted hashes)
-app.post('/api/auth/register', (req: Request, res: Response) => {
-  const fullName = sanitizeText(req.body?.fullName, 120);
-  const phone = sanitizeText(req.body?.phone, 20).replace(/\s+/g, '');
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+// Phone + password authentication helper endpoints (scrypt salted hashes + Firestore persistence)
+app.post('/api/auth/register', async (req: Request, res: Response) => {
+  try {
+    const fullName = sanitizeText(req.body?.fullName, 120);
+    const phone = sanitizeText(req.body?.phone, 20).replace(/\s+/g, '');
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-  if (fullName.length < 2) {
-    res.status(400).json({ ok: false, error: 'يرجى إدخال الاسم الكامل (حرفين على الأقل).' });
-    return;
-  }
-  if (!EGYPT_PHONE_REGEX.test(phone)) {
-    res.status(400).json({ ok: false, error: 'يرجى إدخال رقم هاتف مصري صحيح يبدأ بـ 01.' });
-    return;
-  }
-  if (password.length < 6) {
-    res.status(400).json({ ok: false, error: 'كلمة المرور يجب أن لا تقل عن 6 أحرف أو أرقام.' });
-    return;
-  }
-  if (phone === ADMIN_PHONE_1 || phone === ADMIN_PHONE_2 || phoneAccounts.has(phone)) {
-    res.status(409).json({ ok: false, error: 'هذا الرقم مسجل بالفعل، يمكنك تسجيل الدخول مباشرة.' });
-    return;
-  }
-  const { salt, hash } = hashPassword(password);
-  phoneAccounts.set(phone, { phone, name: fullName, salt, hash });
-
-  const uid = `phone_${phone}`;
-  const token = signSession({ uid, phone, name: fullName, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
-  res.json({
-    ok: true,
-    token,
-    user: { uid, fullName, phone, authProvider: 'phone', note: PHONE_ACCOUNT_NOTE },
-  });
-});
-
-app.post('/api/auth/login', (req: Request, res: Response) => {
-  const phone = sanitizeText(req.body?.phone, 20).replace(/\s+/g, '');
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-
-  if (!EGYPT_PHONE_REGEX.test(phone)) {
-    res.status(400).json({ ok: false, error: 'يرجى إدخال رقم هاتف مصري صحيح.' });
-    return;
-  }
-
-  const isAdmin1 = phone === ADMIN_PHONE_1;
-  const isAdmin2 = phone === ADMIN_PHONE_2;
-  const envAdmin2Pass = process.env.ADMIN_2_PASSWORD || '';
-  const admin2PassMatches =
-    isAdmin2 &&
-    Boolean(password) &&
-    (envAdmin2Pass
-      ? password.length === envAdmin2Pass.length &&
-        crypto.timingSafeEqual(Buffer.from(password), Buffer.from(envAdmin2Pass))
-      : verifyPassword(password, ADMIN_2_FALLBACK_SALT, ADMIN_2_FALLBACK_HASH));
-
-  if (admin2PassMatches) {
-    const uid = `admin_phone_${phone}`;
-    const token = signSession({ uid, phone, name: 'الإدارة', exp: Date.now() + 1000 * 60 * 60 * 24 });
-    res.json({ ok: true, token, user: { uid, fullName: 'الإدارة', phone, authProvider: 'phone', isAdmin: true } });
-    return;
-  }
-
-  const account = phoneAccounts.get(phone);
-  if (!account || !password || !verifyPassword(password, account.salt, account.hash)) {
-    if (isAdmin1 || isAdmin2) {
-      res.status(401).json({
-        ok: false,
-        error: 'يرجى تسجيل الدخول بحساب Google المعتمد أو التحقق من بيانات الدخول.',
-      });
+    if (fullName.length < 2) {
+      res.status(400).json({ ok: false, error: 'يرجى إدخال الاسم الكامل (حرفين على الأقل).' });
       return;
     }
-    res.status(401).json({ ok: false, error: 'رقم الهاتف أو كلمة المرور غير صحيحة.' });
-    return;
-  }
+    if (!EGYPT_PHONE_REGEX.test(phone)) {
+      res.status(400).json({ ok: false, error: 'يرجى إدخال رقم هاتف مصري صحيح يبدأ بـ 01.' });
+      return;
+    }
+    if (password.length < 6) {
+      res.status(400).json({ ok: false, error: 'كلمة المرور يجب أن لا تقل عن 6 أحرف أو أرقام.' });
+      return;
+    }
 
-  const uid = `phone_${account.phone}`;
-  const token = signSession({ uid, phone: account.phone, name: account.name, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
-  res.json({
-    ok: true,
-    token,
-    user: { uid, fullName: account.name, phone: account.phone, authProvider: 'phone', isAdmin: false },
-  });
+    const existing =
+      phone === ADMIN_PHONE_1 || phone === ADMIN_PHONE_2 ? null : await getPhoneAccount(phone);
+
+    if (phone === ADMIN_PHONE_1 || phone === ADMIN_PHONE_2 || existing) {
+      res.status(409).json({ ok: false, error: 'هذا الرقم مسجل بالفعل، يمكنك تسجيل الدخول مباشرة.' });
+      return;
+    }
+
+    const { salt, hash } = hashPassword(password);
+    await savePhoneAccount({ phone, name: fullName, salt, hash });
+
+    const uid = `phone_${phone}`;
+    const token = signSession({ uid, phone, name: fullName, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
+    res.json({
+      ok: true,
+      token,
+      user: { uid, fullName, phone, authProvider: 'phone', note: PHONE_ACCOUNT_NOTE },
+    });
+  } catch (err) {
+    console.error('Register error:', err);
+    res.status(500).json({ ok: false, error: 'تعذر إنشاء الحساب مؤقتاً، يرجى المحاولة مرة أخرى.' });
+  }
+});
+
+app.post('/api/auth/login', async (req: Request, res: Response) => {
+  try {
+    const phone = sanitizeText(req.body?.phone, 20).replace(/\s+/g, '');
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!EGYPT_PHONE_REGEX.test(phone)) {
+      res.status(400).json({ ok: false, error: 'يرجى إدخال رقم هاتف مصري صحيح.' });
+      return;
+    }
+
+    const isAdmin1 = phone === ADMIN_PHONE_1;
+    const isAdmin2 = phone === ADMIN_PHONE_2;
+    const envAdmin2Pass = process.env.ADMIN_2_PASSWORD || '';
+    const admin2PassMatches =
+      isAdmin2 &&
+      Boolean(password) &&
+      (envAdmin2Pass
+        ? password.length === envAdmin2Pass.length &&
+          crypto.timingSafeEqual(Buffer.from(password), Buffer.from(envAdmin2Pass))
+        : verifyPassword(password, ADMIN_2_FALLBACK_SALT, ADMIN_2_FALLBACK_HASH));
+
+    if (admin2PassMatches) {
+      const uid = `admin_phone_${phone}`;
+      const token = signSession({ uid, phone, name: 'الإدارة', exp: Date.now() + 1000 * 60 * 60 * 24 });
+      res.json({ ok: true, token, user: { uid, fullName: 'الإدارة', phone, authProvider: 'phone', isAdmin: true } });
+      return;
+    }
+
+    const account = await getPhoneAccount(phone);
+    if (!account || !password || !verifyPassword(password, account.salt, account.hash)) {
+      if (isAdmin1 || isAdmin2) {
+        res.status(401).json({
+          ok: false,
+          error: 'يرجى تسجيل الدخول بحساب Google المعتمد أو التحقق من بيانات الدخول.',
+        });
+        return;
+      }
+      res.status(401).json({ ok: false, error: 'رقم الهاتف أو كلمة المرور غير صحيحة.' });
+      return;
+    }
+
+    const uid = `phone_${account.phone}`;
+    const token = signSession({ uid, phone: account.phone, name: account.name, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
+    res.json({
+      ok: true,
+      token,
+      user: { uid, fullName: account.name, phone: account.phone, authProvider: 'phone', isAdmin: false },
+    });
+  } catch (err) {
+    console.error('Login error:', err);
+    res.status(500).json({ ok: false, error: 'تعذر تسجيل الدخول مؤقتاً، يرجى المحاولة مرة أخرى.' });
+  }
 });
 
 app.post('/api/auth/me', (req: Request, res: Response) => {

@@ -64,19 +64,9 @@ function createGenAIClient(overrideKey?: string): GoogleGenAI | null {
     apiKey: key,
     httpOptions: {
       headers: { 'User-Agent': 'aistudio-build' },
-      timeout: 60000,
+      timeout: 120000,
     },
   });
-}
-
-const FALLBACK_MODELS: Array<{ model: string; thinkingLevel: 'minimal' | 'low' }> = [
-  { model: 'gemini-3.5-flash-lite', thinkingLevel: 'low' },
-  { model: 'gemini-helium', thinkingLevel: 'low' },
-  { model: 'gemini-4-hydrogen', thinkingLevel: 'low' },
-];
-
-function getThinkingLevelForModel(_model: string): 'minimal' | 'low' {
-  return 'low';
 }
 
 function getEffectiveServerKey(): string {
@@ -90,48 +80,30 @@ interface ModelAttempt {
   usingServerFallback: boolean;
 }
 
-function buildModelAttempts(overrideApiKey: string | undefined, requestedModel: string): ModelAttempt[] {
+function buildModelAttempts(overrideApiKey: string | undefined, _requestedModel: string): ModelAttempt[] {
   const customKey = overrideApiKey && overrideApiKey.trim().length > 10 ? overrideApiKey.trim() : '';
   const serverKey = getEffectiveServerKey();
-  const cleanReq = (requestedModel || DEFAULT_TEXT_MODEL).trim();
-
-  const modelsToTry: string[] = [];
-  const pushUnique = (m: string) => {
-    if (m && !modelsToTry.includes(m)) modelsToTry.push(m);
-  };
-
-  pushUnique(cleanReq);
-  for (const fb of FALLBACK_MODELS) pushUnique(fb.model);
-
   const attempts: ModelAttempt[] = [];
+
   if (customKey) {
-    for (const model of modelsToTry) {
-      attempts.push({
-        apiKey: customKey,
-        model,
-        thinkingLevel: getThinkingLevelForModel(model),
-        usingServerFallback: false,
-      });
-    }
+    // 2 retries on custom key with gemini-3.5-flash-lite
+    attempts.push(
+      { apiKey: customKey, model: DEFAULT_TEXT_MODEL, thinkingLevel: 'low', usingServerFallback: false },
+      { apiKey: customKey, model: DEFAULT_TEXT_MODEL, thinkingLevel: 'low', usingServerFallback: false }
+    );
     if (serverKey && serverKey !== customKey) {
-      for (const fb of FALLBACK_MODELS) {
-        attempts.push({
-          apiKey: serverKey,
-          model: fb.model,
-          thinkingLevel: fb.thinkingLevel,
-          usingServerFallback: true,
-        });
-      }
+      attempts.push(
+        { apiKey: serverKey, model: DEFAULT_TEXT_MODEL, thinkingLevel: 'low', usingServerFallback: true },
+        { apiKey: serverKey, model: DEFAULT_TEXT_MODEL, thinkingLevel: 'low', usingServerFallback: true }
+      );
     }
   } else if (serverKey) {
-    for (const model of modelsToTry) {
-      attempts.push({
-        apiKey: serverKey,
-        model,
-        thinkingLevel: getThinkingLevelForModel(model),
-        usingServerFallback: false,
-      });
-    }
+    // 3 attempts total on server key with gemini-3.5-flash-lite
+    attempts.push(
+      { apiKey: serverKey, model: DEFAULT_TEXT_MODEL, thinkingLevel: 'low', usingServerFallback: false },
+      { apiKey: serverKey, model: DEFAULT_TEXT_MODEL, thinkingLevel: 'low', usingServerFallback: false },
+      { apiKey: serverKey, model: DEFAULT_TEXT_MODEL, thinkingLevel: 'low', usingServerFallback: false }
+    );
   }
   return attempts;
 }
@@ -147,6 +119,13 @@ function isRetryableModelError(error: unknown): boolean {
     lower.includes('404') ||
     lower.includes('not_found') ||
     lower.includes('503') ||
+    lower.includes('500') ||
+    lower.includes('502') ||
+    lower.includes('504') ||
+    lower.includes('timeout') ||
+    lower.includes('timed out') ||
+    lower.includes('fetch failed') ||
+    lower.includes('econnreset') ||
     lower.includes('unavailable') ||
     lower.includes('high demand') ||
     lower.includes('thinking_level') ||
@@ -1017,7 +996,7 @@ app.post('/api/research/generate-section-stream', async (req: Request, res: Resp
         if (isRetryableModelError(err) && nextAttempt) {
           const reason = nextAttempt.usingServerFallback && !attempt.usingServerFallback
             ? 'تعذر استخدام المفتاح المخصص مع هذا النموذج، جاري المتابعة تلقائياً عبر المفتاح الافتراضي للخادم.'
-            : `النموذج (${attempt.model}) غير متاح حالياً، جاري التبديل تلقائياً إلى (${nextAttempt.model}).`;
+            : `حدث ضغط مؤقت على (${attempt.model})، جاري إعادة المحاولة تلقائياً...`;
           sendEvent('fallback', {
             from: attempt.model,
             to: nextAttempt.model,

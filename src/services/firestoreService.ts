@@ -1,6 +1,7 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -30,12 +31,64 @@ import {
   SystemAlert,
   UserProfile,
 } from '../types';
-import { compressImageToDataUrl } from '../utils/imageCompress';
 import { getMembersForOrderItem } from '../data/curriculum';
 
 export function makeSafeId(prefix = 'ord'): string {
   const rand = Math.random().toString(36).slice(2, 10);
   return `${prefix}_${Date.now()}_${rand}`;
+}
+
+async function compressImageToDataUrlSafe(
+  file: File,
+  maxWidth = 960,
+  quality = 0.72
+): Promise<{ dataUrl: string; blob: Blob; mimeType: string }> {
+  // 1. Read file as DataURL first
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('تعذر قراءة الصورة المختارة.'));
+    reader.readAsDataURL(file);
+  });
+
+  // 2. Try compressing via Canvas (smaller & faster JPEG)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Image load failed'));
+      image.src = rawDataUrl;
+    });
+
+    const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas context unavailable');
+
+    ctx.drawImage(img, 0, 0, width, height);
+    const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('Blob conversion failed'))),
+        'image/jpeg',
+        quality
+      );
+    });
+
+    return { dataUrl: compressedDataUrl, blob, mimeType: 'image/jpeg' };
+  } catch {
+    // 3. Fallback: If canvas fails (e.g. unusual mobile format), return original file directly
+    return {
+      dataUrl: rawDataUrl,
+      blob: file,
+      mimeType: file.type || 'image/jpeg',
+    };
+  }
 }
 
 export async function ensureUserProfile(profile: {
@@ -75,6 +128,7 @@ export async function ensureUserProfile(profile: {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
 const ADMIN_PHONE_EMAILS = [
   '01157258971@phone.ektebly.app',
   '01151505979@phone.ektebly.app',
@@ -95,7 +149,6 @@ export async function checkIsAdmin(uid: string, email?: string | null, emailVeri
     return false;
   }
 }
-
 
 export async function fetchPaymentSettings(): Promise<PaymentSettings> {
   try {
@@ -228,7 +281,7 @@ export async function uploadReceiptImage(
   ownerId: string,
   file: File
 ): Promise<{ receiptRef: string; compressedDataUrl: string }> {
-  const { dataUrl, blob, mimeType } = await compressImageToDataUrl(file, 960, 0.72);
+  const { dataUrl, blob, mimeType } = await compressImageToDataUrlSafe(file, 960, 0.72);
 
   // Attempt Firebase Storage upload first
   try {
@@ -322,16 +375,28 @@ export async function createResearchOrder(
   }
 
   // Upload receipt image to Storage or orders/{orderId}/attachments/receipt
- const { receiptRef } = await uploadReceiptImage(orderId, uid, receiptFile);
-try {
-  await updateDoc(doc(db, 'orders', orderId), {
-    receiptRef,
-    updatedAt: serverTimestamp(),
-  });
-} catch {
-  // Non-fatal; fallback checks subcollection automatically
-}
+  let receiptRef = '';
+  try {
+    const uploaded = await uploadReceiptImage(orderId, uid, receiptFile);
+    receiptRef = uploaded.receiptRef;
+  } catch (uploadError) {
+    // Delete the orphaned order immediately so no order exists without a receipt!
+    try {
+      await deleteDoc(doc(db, 'orders', orderId));
+    } catch {
+      // Ignore cleanup failure
+    }
+    throw uploadError;
+  }
 
+  try {
+    await updateDoc(doc(db, 'orders', orderId), {
+      receiptRef,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal; fallback checks subcollection automatically
+  }
 
   // Increment ordersCount on user profile safely
   try {

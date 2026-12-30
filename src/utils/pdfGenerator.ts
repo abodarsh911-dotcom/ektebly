@@ -293,84 +293,151 @@ function handSpan(
   return `<span dir="${dir}" style="font-family:${useRuqaa ? HANDWRITING_FONT : "'Cairo', Georgia, serif"}; color:${HANDWRITING_COLOR}; font-size:${fontSize}; font-weight:${useRuqaa ? '400' : '600'}; line-height:1.5; word-break:break-word;">${escapeHtml(cleaned)}</span>`;
 }
 
-function renderOfficialFormHeader(): string {
+function renderOfficialFormHeader(isAr: boolean): string {
+  if (isAr) {
+    return `
+      <div style="text-align:center; font-size:12px; line-height:1.6; color:${INK_DARK}; font-weight:700; margin-bottom:6px;">
+        <div>أول دفعة لنظام البكالوريا المصرية - الصف الثاني</div>
+        <div>النشاط التطبيقي &quot;المشروع البحثي&quot;</div>
+        <div>وزارة التربية والتعليم والتعليم الفني</div>
+      </div>
+    `;
+  }
   return `
     <div style="text-align:center; font-size:12px; line-height:1.6; color:${INK_DARK}; font-weight:700; margin-bottom:6px;">
-      <div>أول دفعة لنظام البكالوريا المصرية - الصف الثاني</div>
-      <div>النشاط التطبيقي &quot;المشروع البحثي&quot;</div>
-      <div>وزارة التربية والتعليم والتعليم الفني</div>
+      <div>Egyptian Baccalaureate System — Grade 11 (First Cohort)</div>
+      <div>Applied Activity: &quot;Research Project&quot;</div>
+      <div>Ministry of Education and Technical Education</div>
     </div>
   `;
 }
 
-function buildTeamworkReasons(item: ResearchOrderItem): string[] {
+function buildTeamworkReasons(item: ResearchOrderItem, isAr: boolean): string[] {
   const s = item.subjectLabel;
   const t = sanitizeAcademicText(item.researchTitle, false);
+  if (isAr) {
+    return [
+      `لأن موضوع «${t}» قريب من حياتنا اليومية ونناقشه داخل المدرسة.`,
+      `ارتباطه المباشر بدروس مادة (${s}) بالصف الثاني بكالوريا لتطبيق الفهم العملي.`,
+      `وجود تساؤلات حوله تحتاج بحثاً منظماً خارج الاكتفاء بملخصات الكتاب.`,
+      `توافر مصادر موثوقة مثل بنك المعرفة المصري ومكتبة الإسكندرية.`,
+      `رغبتنا في تقسيم البحث إلى أسئلة فرعية متكاملة يخرج منها عمل منظم.`,
+    ];
+  }
   return [
-    `لأن موضوع «${t}» قريب من حياتنا اليومية ونناقشه داخل المدرسة.`,
-    `ارتباطه المباشر بدروس مادة (${s}) بالصف الثاني بكالوريا لتطبيق الفهم العملي.`,
-    `وجود تساؤلات حوله تحتاج بحثاً منظماً خارج الاكتفاء بملخصات الكتاب.`,
-    `توافر مصادر موثوقة مثل بنك المعرفة المصري ومكتبة الإسكندرية.`,
-    `رغبتنا في تقسيم البحث إلى أسئلة فرعية متكاملة يخرج منها عمل منظم.`,
+    `The topic "${t}" is closely related to our daily life and classroom discussions.`,
+    `It directly connects to our Grade 11 (${s}) curriculum for practical application.`,
+    `It raises meaningful questions that require structured research beyond textbook summaries.`,
+    `Reliable academic sources are available, such as the Egyptian Knowledge Bank (EKB) and Bibliotheca Alexandrina.`,
+    `It allows our team to divide the work into integrated sub-questions for an organized project.`,
   ];
 }
 
-function buildCurriculumLinks(item: ResearchOrderItem): string[] {
+function buildCurriculumLinks(item: ResearchOrderItem, isAr: boolean): string[] {
   const s = item.subjectLabel;
+  if (isAr) {
+    return [
+      `يرتبط بوحدات مقرر مادة (${s}) ويربط المفاهيم الدراسية بأمثلة واقعية.`,
+      `ينمّي مهارة صياغة الأسئلة البحثية وجمع الأدلة والمقارنة الموضوعية.`,
+      `يدرّب الطلاب على توثيق المراجع الرسمية والتمييز بين المعلومة الدقيقة والرأي.`,
+      `يطوّر مهارات العمل الجماعي وإعداد استبيان ميداني وقراءة نتائجه بالأرقام.`,
+      `يعزز القدرة على كتابة تقرير منظم وعرضه أمام المعلم وزملاء الفصل.`,
+    ];
+  }
   return [
-    `يرتبط بوحدات مقرر مادة (${s}) ويربط المفاهيم الدراسية بأمثلة واقعية.`,
-    `ينمّي مهارة صياغة الأسئلة البحثية وجمع الأدلة والمقارنة الموضوعية.`,
-    `يدرّب الطلاب على توثيق المراجع الرسمية والتمييز بين المعلومة الدقيقة والرأي.`,
-    `يطوّر مهارات العمل الجماعي وإعداد استبيان ميداني وقراءة نتائجه بالأرقام.`,
-    `يعزز القدرة على كتابة تقرير منظم وعرضه أمام المعلم وزملاء الفصل.`,
+    `Links directly to (${s}) curriculum units and connects academic concepts to real-life examples.`,
+    `Develops skills in formulating research questions, gathering evidence, and objective comparison.`,
+    `Trains students to document official sources and distinguish verified facts from opinions.`,
+    `Builds teamwork skills, field survey design, and quantitative data interpretation.`,
+    `Strengthens the ability to write a structured report and present it clearly to teachers and peers.`,
   ];
 }
 
-function buildIndividualStage1Content(item: ResearchOrderItem, memberIndex: number) {
+function buildIndividualStage1Content(item: ResearchOrderItem, memberIndex: number, isAr: boolean) {
   const s = item.subjectLabel;
-  const sets = [
+  if (isAr) {
+    const sets = [
+      {
+        tools: 'استبيان ميداني للطلاب، وتحليل مراجع علمية من بنك المعرفة المصري.',
+        reason: 'الاستبيان يوضح آراء زملائنا الفعلية، والمراجع تضبط دقة المعلومات.',
+        sample: '40 طالباً وطالبة بالصف الثاني الثانوي بالمدرسة (الفصل الحالي).',
+        sources: `كتاب الوزارة (${s})، بنك المعرفة المصري، مكتبة الإسكندرية، مقالات محكمة.`,
+        challenges: 'ضيق الوقت بين المذاكرة والبحث، واختيار مصادر حديثة وموثوقة.',
+      },
+      {
+        tools: 'تحليل بيانات وإحصاءات رسمية، ومقارنة بين نماذج وكتب أكاديمية.',
+        reason: 'المقارنة بين المصادر وربطها بأرقام رسمية تجعل الإجابة أوضح وأدق.',
+        sample: 'بيانات آخر 5 سنوات مع استطلاع آراء طلاب الصف الثاني الثانوي.',
+        sources: `كتاب الوزارة (${s})، بنك المعرفة المصري، تقارير رسمية، لقاء معلم المادة.`,
+        challenges: 'اختلاف بعض الأرقام بين المصادر والحاجة لتبسيط بعض المصطلحات.',
+      },
+      {
+        tools: 'ملاحظة منظمة ومقابلة قصيرة مع معلم المادة، بجانب استبيان الطلاب.',
+        reason: 'الجمع بين رأي المعلم وتجربة الطلاب يعطي صورة واقعية متوازنة.',
+        sample: 'مقابلتان تعليميتان بالمدرسة وعينة من 40 طالباً في الاستبيان.',
+        sources: `كتاب الوزارة (${s})، مكتبة المدرسة، بنك المعرفة المصري، دوريات رسمية.`,
+        challenges: 'تنظيم وقت المقابلة مع المعلم ومراجعة الصياغة لتكون واضحة.',
+      },
+      {
+        tools: 'تحليل وثائق ومراجع إلكترونية معتمدة، والاستبيان الميداني.',
+        reason: 'لربط الجانب النظري في المقرر بأمثلة تطبيقية سهلة الفهم.',
+        sample: 'تطبيقات مختارة مرتبطة بالبيئة المدرسية والمصرية.',
+        sources: `كتاب (${s})، بنك المعرفة المصري، مكتبة الإسكندرية، كتب أكاديمية.`,
+        challenges: 'التأكد من صحة المعلومات الإلكترونية وتجنب المواقع غير الرسمية.',
+      },
+      {
+        tools: 'دراسة حالة تطبيقية، وتحليل جداول مقارنة، وتلخيص الاستبيان.',
+        reason: 'دراسة الحالة توضح النتائج عملياً وتدعم توصيات الفريق النهائية.',
+        sample: 'نموذج تطبيقي واضح مع الاستفادة من نتائج استبيان 40 طالباً.',
+        sources: `كتاب (${s})، بنك المعرفة المصري، مواقع رسمية معتمدة، مراجع جامعية.`,
+        challenges: 'التركيز على أهم النقاط دون إطالة وربطها بخاتمة البحث.',
+      },
+    ];
+    return sets[memberIndex % sets.length];
+  }
+
+  const enSets = [
     {
-      tools: 'استبيان ميداني للطلاب، وتحليل مراجع علمية من بنك المعرفة المصري.',
-      reason: 'الاستبيان يوضح آراء زملائنا الفعلية، والمراجع تضبط دقة المعلومات.',
-      sample: '40 طالباً وطالبة بالصف الثاني الثانوي بالمدرسة (الفصل الحالي).',
-      sources: `كتاب الوزارة (${s})، بنك المعرفة المصري، مكتبة الإسكندرية، مقالات محكمة.`,
-      challenges: 'ضيق الوقت بين المذاكرة والبحث، واختيار مصادر حديثة وموثوقة.',
+      tools: 'Student field survey and analysis of peer-reviewed references from the Egyptian Knowledge Bank (EKB).',
+      reason: 'The survey reflects real student perspectives, while academic references ensure accuracy.',
+      sample: '40 Grade 11 Baccalaureate students from the current school cohort.',
+      sources: `Ministry of Education (${s}) textbook, EKB, Bibliotheca Alexandrina, peer-reviewed articles.`,
+      challenges: 'Balancing study time with research tasks and selecting recent, reliable sources.',
     },
     {
-      tools: 'تحليل بيانات وإحصاءات رسمية، ومقارنة بين نماذج وكتب أكاديمية.',
-      reason: 'المقارنة بين المصادر وربطها بأرقام رسمية تجعل الإجابة أوضح وأدق.',
-      sample: 'بيانات آخر 5 سنوات مع استطلاع آراء طلاب الصف الثاني الثانوي.',
-      sources: `كتاب الوزارة (${s})، بنك المعرفة المصري، تقارير رسمية، لقاء معلم المادة.`,
-      challenges: 'اختلاف بعض الأرقام بين المصادر والحاجة لتبسيط بعض المصطلحات.',
+      tools: 'Analysis of official statistics and comparison between academic books and case models.',
+      reason: 'Comparing multiple sources with verified figures makes the findings clearer and more accurate.',
+      sample: 'Data from the past 5 years combined with Grade 11 student survey responses.',
+      sources: `Ministry of Education (${s}) textbook, EKB, official reports, teacher consultation.`,
+      challenges: 'Reconciling minor differences between sources and simplifying technical terminology.',
     },
     {
-      tools: 'ملاحظة منظمة ومقابلة قصيرة مع معلم المادة، بجانب استبيان الطلاب.',
-      reason: 'الجمع بين رأي المعلم وتجربة الطلاب يعطي صورة واقعية متوازنة.',
-      sample: 'مقابلتان تعليميتان بالمدرسة وعينة من 40 طالباً في الاستبيان.',
-      sources: `كتاب الوزارة (${s})، مكتبة المدرسة، بنك المعرفة المصري، دوريات رسمية.`,
-      challenges: 'تنظيم وقت المقابلة مع المعلم ومراجعة الصياغة لتكون واضحة.',
+      tools: 'Structured observation, a short interview with the subject teacher, and student survey data.',
+      reason: 'Combining teacher expertise with student experience gives a balanced, realistic view.',
+      sample: 'Two school-based educational interviews and a sample of 40 surveyed students.',
+      sources: `Ministry of Education (${s}) textbook, school library, EKB, official journals.`,
+      challenges: 'Scheduling the teacher interview and ensuring clear, unbiased wording.',
     },
     {
-      tools: 'تحليل وثائق ومراجع إلكترونية معتمدة، والاستبيان الميداني.',
-      reason: 'لربط الجانب النظري في المقرر بأمثلة تطبيقية سهلة الفهم.',
-      sample: 'تطبيقات مختارة مرتبطة بالبيئة المدرسية والمصرية.',
-      sources: `كتاب (${s})، بنك المعرفة المصري، مكتبة الإسكندرية، كتب أكاديمية.`,
-      challenges: 'التأكد من صحة المعلومات الإلكترونية وتجنب المواقع غير الرسمية.',
+      tools: 'Document analysis of accredited digital references alongside the field survey.',
+      reason: 'Connects theoretical curriculum concepts to clear, practical real-world examples.',
+      sample: 'Selected practical applications linked to the Egyptian school environment.',
+      sources: `(${s}) textbook, EKB, Bibliotheca Alexandrina, academic reference books.`,
+      challenges: 'Verifying online information and avoiding unaccredited websites.',
     },
     {
-      tools: 'دراسة حالة تطبيقية، وتحليل جداول مقارنة، وتلخيص الاستبيان.',
-      reason: 'دراسة الحالة توضح النتائج عملياً وتدعم توصيات الفريق النهائية.',
-      sample: 'نموذج تطبيقي واضح مع الاستفادة من نتائج استبيان 40 طالباً.',
-      sources: `كتاب (${s})، بنك المعرفة المصري، مواقع رسمية معتمدة، مراجع جامعية.`,
-      challenges: 'التركيز على أهم النقاط دون إطالة وربطها بخاتمة البحث.',
+      tools: 'Applied case study, comparative tables, and synthesis of the field survey results.',
+      reason: 'The case study demonstrates practical outcomes and supports the team’s final recommendations.',
+      sample: 'One focused case model supported by data from 40 surveyed students.',
+      sources: `(${s}) textbook, EKB, official institutional portals, university references.`,
+      challenges: 'Keeping the analysis concise and tightly linked to the conclusion.',
     },
   ];
-  return sets[memberIndex % sets.length];
+  return enSets[memberIndex % enSets.length];
 }
 
 // -----------------------------------------------------------------------------
-// Page 1: Official Ministry of Education Teamwork Form (Aref Ruqaa #15438c)
-// Start Date, Due Date, and EMPTY Group Name are strictly BLANK!
+// Page 1: Official Ministry of Education Teamwork Form (AR or EN based on language)
 // -----------------------------------------------------------------------------
 function buildTeamworkFormHtml(
   order: ResearchOrder,
@@ -378,21 +445,25 @@ function buildTeamworkFormHtml(
   pageNo: number,
   totalPages: number
 ): string {
-  const font = getFontStack('ar');
+  const isAr = item.language === 'ar';
+  const dir: 'rtl' | 'ltr' = isAr ? 'rtl' : 'ltr';
+  const align = isAr ? 'right' : 'left';
+  const font = getFontStack(item.language);
   const memberSlots = [0, 1, 2, 3, 4];
-  const reasons = buildTeamworkReasons(item);
-  const links = buildCurriculumLinks(item);
-  const itemDir = item.language === 'ar' ? 'rtl' : 'ltr';
+  const reasons = buildTeamworkReasons(item, isAr);
+  const links = buildCurriculumLinks(item, isAr);
+  const itemDir: 'rtl' | 'ltr' = isAr ? 'rtl' : 'ltr';
   const cleanGroupName = (order.groupName || '').trim();
   const cleanTeacherName = (order.teacherName || '').trim();
+  const marginSide = isAr ? 'margin-right' : 'margin-left';
 
   const renderRuledList = (rows: string[]) =>
     rows
       .map(
         (txt, i) => `
       <tr>
-        <td style="border:1px solid #d9b8a9; padding:2px 8px; line-height:1.45; text-align:right; vertical-align:middle;">
-          <strong style="font-size:10.5px; color:${INK_DARK}; margin-left:5px;">${i + 1}.</strong>${handSpan(txt, 'rtl', 'sm')}
+        <td style="border:1px solid #d9b8a9; padding:2px 8px; line-height:1.45; text-align:${align}; vertical-align:middle;">
+          <strong style="font-size:10.5px; color:${INK_DARK}; ${isAr ? 'margin-left' : 'margin-right'}:5px;">${i + 1}.</strong>${handSpan(txt, dir, 'sm')}
         </td>
       </tr>`
       )
@@ -403,10 +474,10 @@ function buildTeamworkFormHtml(
       const m = order.members[idx];
       return `
         <tr>
-          <td style="border:1px solid ${BORDER_DARK}; padding:3px 7px; height:28px; width:34%; text-align:right; vertical-align:middle; word-break:break-word;">
-            <strong style="font-size:10.5px;">${idx + 1}.</strong> ${m ? handSpan(m.name, 'rtl', 'md', true) : ''}
+          <td style="border:1px solid ${BORDER_DARK}; padding:3px 7px; height:28px; width:34%; text-align:${align}; vertical-align:middle; word-break:break-word;">
+            <strong style="font-size:10.5px;">${idx + 1}.</strong> ${m ? handSpan(m.name, /[\u0600-\u06FF]/.test(m.name) ? 'rtl' : 'ltr', 'md', true) : ''}
           </td>
-          <td style="border:1px solid ${BORDER_DARK}; padding:3px 7px; height:28px; width:66%; text-align:${itemDir === 'rtl' ? 'right' : 'left'}; vertical-align:middle; word-break:break-word;" dir="${itemDir}">
+          <td style="border:1px solid ${BORDER_DARK}; padding:3px 7px; height:28px; width:66%; text-align:${align}; vertical-align:middle; word-break:break-word;" dir="${itemDir}">
             ${m ? handSpan(m.subQuestion || '', itemDir, 'sm') : ''}
           </td>
         </tr>`;
@@ -414,93 +485,91 @@ function buildTeamworkFormHtml(
     .join('');
 
   return `
-    <div dir="rtl" style="width:${A4_WIDTH_PX}px; height:${A4_HEIGHT_PX}px; box-sizing:border-box; padding:22px 42px 18px 42px; background:#ffffff; color:${INK_DARK}; font-family:${font}; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden;">
+    <div dir="${dir}" style="width:${A4_WIDTH_PX}px; height:${A4_HEIGHT_PX}px; box-sizing:border-box; padding:22px 42px 18px 42px; background:#ffffff; color:${INK_DARK}; font-family:${font}; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden;">
       <div class="pdf-body-wrap">
-        ${renderOfficialFormHeader()}
+        ${renderOfficialFormHeader(isAr)}
 
-        <!-- Official Peach Banner -->
         <div style="width:70%; margin:3px auto 9px auto; text-align:center; background:#f4c7b0; border:1px solid #c98669; border-radius:4px; padding:4px 12px; font-size:12px; font-weight:700; color:#111827;">
-          يتم إدخال بيانات هذا الجزء بشكل جماعي
+          ${isAr ? 'يتم إدخال بيانات هذا الجزء بشكل جماعي' : 'This section is completed collectively by the team'}
         </div>
 
-        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin-bottom:3px; text-align:right;">
-          بيانات المشروع والفريق
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin-bottom:3px; text-align:${align};">
+          ${isAr ? 'بيانات المشروع والفريق' : 'Project & Team Information'}
         </div>
 
         <table style="width:100%; border-collapse:collapse; font-size:10.5px; margin-bottom:5px; color:${INK_DARK};">
           <tr>
-            <td style="width:36%; padding:2px 0 3px 8px; vertical-align:top;">
-              <strong>المادة الدراسية:</strong>
-              <span style="margin-right:4px;">${handSpan(item.subjectLabel, itemDir, 'lg')}</span>
+            <td style="width:36%; padding:2px ${isAr ? '0' : '8px'} 3px ${isAr ? '8px' : '0'}; vertical-align:top;">
+              <strong>${isAr ? 'المادة الدراسية:' : 'Subject:'}</strong>
+              <span style="${marginSide}:4px;">${handSpan(item.subjectLabel, itemDir, 'lg')}</span>
             </td>
             <td style="width:64%; padding:2px 0 3px 0; vertical-align:top;">
-              <strong>عنوان المشروع:</strong>
-              <span style="margin-right:4px;">${handSpan(item.researchTitle, itemDir, item.researchTitle.length > 75 ? 'sm' : 'md')}</span>
+              <strong>${isAr ? 'عنوان المشروع:' : 'Project Title:'}</strong>
+              <span style="${marginSide}:4px;">${handSpan(item.researchTitle, itemDir, item.researchTitle.length > 75 ? 'sm' : 'md')}</span>
             </td>
           </tr>
           <tr>
             <td colspan="2" style="padding:2px 0 4px 0; vertical-align:top;">
-              <strong>السؤال البحثي الرئيسي:</strong>
-              <span style="margin-right:4px;">${handSpan(item.mainQuestion, itemDir, item.mainQuestion.length > 90 ? 'sm' : 'md')}</span>
+              <strong>${isAr ? 'السؤال البحثي الرئيسي:' : 'Main Research Question:'}</strong>
+              <span style="${marginSide}:4px;">${handSpan(item.mainQuestion, itemDir, item.mainQuestion.length > 90 ? 'sm' : 'md')}</span>
             </td>
           </tr>
         </table>
 
-        <div style="font-size:10.5px; font-weight:700; color:${INK_DARK}; margin-bottom:3px; text-align:right;">
-          سبب اختيار المجموعة للسؤال:
+        <div style="font-size:10.5px; font-weight:700; color:${INK_DARK}; margin-bottom:3px; text-align:${align};">
+          ${isAr ? 'سبب اختيار المجموعة للسؤال:' : 'Why the team chose this research question:'}
         </div>
         <table style="width:100%; margin:0 auto 6px auto; border-collapse:collapse; border:1px solid #d9b8a9; page-break-inside:avoid;">
           <tbody>${renderRuledList(reasons)}</tbody>
         </table>
 
-        <!-- School/Team/Teacher — Start Date & Due Date strictly BLANK -->
         <table style="width:100%; border-collapse:collapse; font-size:10.5px; margin-bottom:6px; color:${INK_DARK};">
           <tr>
-            <td style="width:38%; padding:2px 0 3px 8px;">
-              <strong>عدد أعضاء الفريق:</strong>
-              <span style="margin-right:4px;">${handSpan(`${order.members.length} طلاب`, 'rtl', 'lg')}</span>
+            <td style="width:38%; padding:2px ${isAr ? '0' : '8px'} 3px ${isAr ? '8px' : '0'};">
+              <strong>${isAr ? 'عدد أعضاء الفريق:' : 'Team Size:'}</strong>
+              <span style="${marginSide}:4px;">${handSpan(isAr ? `${order.members.length} طلاب` : `${order.members.length} Students`, dir, 'lg')}</span>
             </td>
             <td style="width:62%; padding:2px 0 3px 0;">
-              <strong>اسم المعلم/المشرف:</strong>
-              <span style="margin-right:4px;">${cleanTeacherName ? handSpan(cleanTeacherName, 'rtl', 'lg', true) : ''}</span>
+              <strong>${isAr ? 'اسم المعلم/المشرف:' : 'Teacher / Supervisor:'}</strong>
+              <span style="${marginSide}:4px;">${cleanTeacherName ? handSpan(cleanTeacherName, /[\u0600-\u06FF]/.test(cleanTeacherName) ? 'rtl' : 'ltr', 'lg', true) : ''}</span>
             </td>
           </tr>
           <tr>
             <td colspan="2" style="padding:2px 0 3px 0;">
-              <strong>المدرسة والإدارة التعليمية:</strong>
-              <span style="margin-right:4px;">${handSpan(`${order.schoolName} — ${order.educationalAdmin}`, 'rtl', 'md', true)}</span>
+              <strong>${isAr ? 'المدرسة والإدارة التعليمية:' : 'School & Educational District:'}</strong>
+              <span style="${marginSide}:4px;">${handSpan(`${order.schoolName} — ${order.educationalAdmin}`, /[\u0600-\u06FF]/.test(order.schoolName) ? 'rtl' : 'ltr', 'md', true)}</span>
             </td>
           </tr>
           <tr>
-            <td style="width:45%; padding:3px 0 4px 8px;">
-              <strong>تاريخ بدء المشروع:</strong>
-              <span style="margin-right:8px;">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>
+            <td style="width:45%; padding:3px ${isAr ? '0' : '8px'} 4px ${isAr ? '8px' : '0'};">
+              <strong>${isAr ? 'تاريخ بدء المشروع:' : 'Project Start Date:'}</strong>
+              <span style="${marginSide}:8px;">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>
             </td>
             <td style="width:55%; padding:3px 0 4px 0;">
-              <strong>الموعد النهائي للتسليم:</strong>
-              <span style="margin-right:8px;">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>
+              <strong>${isAr ? 'الموعد النهائي للتسليم:' : 'Submission Deadline:'}</strong>
+              <span style="${marginSide}:8px;">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>
             </td>
           </tr>
         </table>
 
-        <div style="font-size:10.5px; font-weight:700; color:${INK_DARK}; margin-bottom:3px; text-align:right;">
-          صلة المشروع بالمقرر الدراسي ونواتج التعلم:
+        <div style="font-size:10.5px; font-weight:700; color:${INK_DARK}; margin-bottom:3px; text-align:${align};">
+          ${isAr ? 'صلة المشروع بالمقرر الدراسي ونواتج التعلم:' : 'Connection to Curriculum & Learning Outcomes:'}
         </div>
         <table style="width:100%; margin:0 auto 6px auto; border-collapse:collapse; border:1px solid #d9b8a9; page-break-inside:avoid;">
           <tbody>${renderRuledList(links)}</tbody>
         </table>
 
-        <div style="font-size:10.5px; font-weight:700; color:${INK_DARK}; margin-bottom:3px; text-align:right;">
-          توزيع الأسئلة الفرعية
+        <div style="font-size:10.5px; font-weight:700; color:${INK_DARK}; margin-bottom:3px; text-align:${align};">
+          ${isAr ? 'توزيع الأسئلة الفرعية' : 'Distribution of Sub-Questions'}
         </div>
         <table style="width:100%; margin:0 auto 6px auto; border-collapse:collapse; table-layout:fixed; page-break-inside:avoid;">
           <thead>
             <tr style="background:#f6cbb7;">
-              <th style="border:1px solid ${BORDER_DARK}; padding:4px 7px; font-size:10.5px; font-weight:700; color:${INK_DARK}; width:34%; text-align:right;">
-                اسم الطالب
+              <th style="border:1px solid ${BORDER_DARK}; padding:4px 7px; font-size:10.5px; font-weight:700; color:${INK_DARK}; width:34%; text-align:${align};">
+                ${isAr ? 'اسم الطالب' : 'Student Name'}
               </th>
-              <th style="border:1px solid ${BORDER_DARK}; padding:4px 7px; font-size:10.5px; font-weight:700; color:${INK_DARK}; width:66%; text-align:right;">
-                السؤال الفرعي
+              <th style="border:1px solid ${BORDER_DARK}; padding:4px 7px; font-size:10.5px; font-weight:700; color:${INK_DARK}; width:66%; text-align:${align};">
+                ${isAr ? 'السؤال الفرعي' : 'Sub-Question'}
               </th>
             </tr>
           </thead>
@@ -509,26 +578,24 @@ function buildTeamworkFormHtml(
           </tbody>
         </table>
 
-        <!-- Group Name Box: STRICTLY BLANK if user didn't enter a group name -->
         <div style="width:100%; margin:6px auto 0 auto; border:1px solid #b9a99a; border-radius:4px; padding:7px 18px; text-align:center; background:#ffffff;">
-          <span style="font-size:11.5px; font-weight:700; color:#9a5b32;">والآن.... اختاروا اسم مجموعتكم!</span>
-          <span style="display:inline-block; min-width:210px; border-bottom:1px dotted #b9a99a; margin-right:12px; min-height:22px; vertical-align:middle;">
-            ${cleanGroupName ? handSpan(cleanGroupName, 'rtl', 'lg', true) : '&nbsp;'}
+          <span style="font-size:11.5px; font-weight:700; color:#9a5b32;">${isAr ? 'والآن.... اختاروا اسم مجموعتكم!' : 'Now... Choose Your Team Name!'}</span>
+          <span style="display:inline-block; min-width:210px; border-bottom:1px dotted #b9a99a; ${marginSide}:12px; min-height:22px; vertical-align:middle;">
+            ${cleanGroupName ? handSpan(cleanGroupName, /[\u0600-\u06FF]/.test(cleanGroupName) ? 'rtl' : 'ltr', 'lg', true) : '&nbsp;'}
           </span>
         </div>
       </div>
 
       <div style="display:flex; justify-content:space-between; font-size:9.5px; color:${INK_MUTED}; border-top:1px solid ${BORDER_LIGHT}; padding-top:4px;">
-        <span>استمارة العمل الجماعي — وزارة التربية والتعليم والتعليم الفني</span>
-        <span style="font-weight:700; color:${INK_DARK};">صفحة ${pageNo} من ${totalPages}</span>
+        <span>${isAr ? 'استمارة العمل الجماعي — وزارة التربية والتعليم والتعليم الفني' : 'Teamwork Form — Ministry of Education and Technical Education'}</span>
+        <span style="font-weight:700; color:${INK_DARK};">${isAr ? `صفحة ${pageNo} من ${totalPages}` : `Page ${pageNo} of ${totalPages}`}</span>
       </div>
     </div>
   `;
 }
 
 // -----------------------------------------------------------------------------
-// Pages 2..(1+members.length): Official Ministry Individual Work Form
-// Large Aref Ruqaa #15438c handwriting, blank dates, blank groupName if omitted
+// Pages 2..(1+members.length): Official Ministry Individual Work Form (AR or EN)
 // -----------------------------------------------------------------------------
 function buildIndividualFormHtml(
   order: ResearchOrder,
@@ -537,148 +604,134 @@ function buildIndividualFormHtml(
   pageNo: number,
   totalPages: number
 ): string {
+  const isAr = item.language === 'ar';
+  const dir: 'rtl' | 'ltr' = isAr ? 'rtl' : 'ltr';
+  const align = isAr ? 'right' : 'left';
+  const marginSide = isAr ? 'margin-right' : 'margin-left';
   const member = order.members[memberIndex];
-  const font = getFontStack('ar');
-  const itemDir = item.language === 'ar' ? 'rtl' : 'ltr';
-  const stage1 = buildIndividualStage1Content(item, memberIndex);
+  const font = getFontStack(item.language);
+  const itemDir: 'rtl' | 'ltr' = isAr ? 'rtl' : 'ltr';
+  const stage1 = buildIndividualStage1Content(item, memberIndex, isAr);
   const cleanGroupName = (order.groupName || '').trim();
 
-  const timelineRows = [
-    {
-      stage: '1.التهيئة وإعداد الخطة',
-      tasks: 'تحديد العنوان والسؤال والأهداف والمنهجية والموارد',
-      status: 'تم التنفيذ بنجاح',
-    },
-    {
-      stage: '2.جمع المادة العلمية',
-      tasks: 'جمع المصادر وتصنيف المعلومات وتوثيقها وإعداد المسودة',
-      status: 'تم التنفيذ',
-    },
-    {
-      stage: '3.التغذية الراجعة والتطبيق الميداني',
-      tasks: 'مراجعة المسودة، تعديلها وتجريب الأدوات وتطبيقها عند الحاجة',
-      status: 'تم التطبيق والمراجعة',
-    },
-    {
-      stage: '4.التحليل والنتائج والتوصيات',
-      tasks: 'تنظيم البيانات وتحليلها ومناقشة النتائج واستخراج التوصيات',
-      status: 'تم التحليل والنتائج',
-    },
-    {
-      stage: '5.المنتج النهائي للبحث',
-      tasks: 'إعداد التقرير النهائي ومراجعته وتوثيق مصادره',
-      status: 'تم الإعداد',
-    },
-    {
-      stage: '6.العرض التقديمي',
-      tasks: 'إعداد الشرائح وتوزيع الأدوار والتدرب على العرض',
-      status: 'جاهز للعرض',
-    },
-  ];
+  const timelineRows = isAr
+    ? [
+        { stage: '1.التهيئة وإعداد الخطة', tasks: 'تحديد العنوان والسؤال والأهداف والمنهجية والموارد', status: 'تم التنفيذ بنجاح' },
+        { stage: '2.جمع المادة العلمية', tasks: 'جمع المصادر وتصنيف المعلومات وتوثيقها وإعداد المسودة', status: 'تم التنفيذ' },
+        { stage: '3.التغذية الراجعة والتطبيق الميداني', tasks: 'مراجعة المسودة، تعديلها وتجريب الأدوات وتطبيقها عند الحاجة', status: 'تم التطبيق والمراجعة' },
+        { stage: '4.التحليل والنتائج والتوصيات', tasks: 'تنظيم البيانات وتحليلها ومناقشة النتائج واستخراج التوصيات', status: 'تم التحليل والنتائج' },
+        { stage: '5.المنتج النهائي للبحث', tasks: 'إعداد التقرير النهائي ومراجعته وتوثيق مصادره', status: 'تم الإعداد' },
+        { stage: '6.العرض التقديمي', tasks: 'إعداد الشرائح وتوزيع الأدوار والتدرب على العرض', status: 'جاهز للعرض' },
+      ]
+    : [
+        { stage: '1. Preparation & Planning', tasks: 'Define title, research question, objectives, methodology, and resources', status: 'Completed' },
+        { stage: '2. Data & Literature Gathering', tasks: 'Collect sources, classify information, cite references, and draft', status: 'Completed' },
+        { stage: '3. Feedback & Field Application', tasks: 'Review and revise draft; pilot and apply research tools as needed', status: 'Applied & Reviewed' },
+        { stage: '4. Analysis, Findings & Recommendations', tasks: 'Organize and analyze data, discuss findings, and extract recommendations', status: 'Analyzed' },
+        { stage: '5. Final Research Product', tasks: 'Prepare, proofread, and finalize the complete report and references', status: 'Prepared' },
+        { stage: '6. Oral Presentation', tasks: 'Design slides, assign speaking roles, and rehearse delivery', status: 'Ready' },
+      ];
 
   return `
-    <div dir="rtl" style="position:relative; width:${A4_WIDTH_PX}px; height:${A4_HEIGHT_PX}px; box-sizing:border-box; padding:26px 42px 20px 42px; background:#ffffff; color:${INK_DARK}; font-family:${font}; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden;">
-      <!-- Official Right Margin Tab "2" -->
-      <div style="position:absolute; right:0; top:510px; width:34px; height:36px; background:#f8fafc; border:1px solid ${BORDER_LIGHT}; border-right:none; display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:600; color:${BORDER_DARK};">
+    <div dir="${dir}" style="position:relative; width:${A4_WIDTH_PX}px; height:${A4_HEIGHT_PX}px; box-sizing:border-box; padding:26px 42px 20px 42px; background:#ffffff; color:${INK_DARK}; font-family:${font}; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden;">
+      <div style="position:absolute; ${isAr ? 'right:0; border-right:none;' : 'left:0; border-left:none;'} top:510px; width:34px; height:36px; background:#f8fafc; border:1px solid ${BORDER_LIGHT}; display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:600; color:${BORDER_DARK};">
         2
       </div>
 
       <div class="pdf-body-wrap">
-        ${renderOfficialFormHeader()}
+        ${renderOfficialFormHeader(isAr)}
 
-        <!-- Official Sky-Blue Banner -->
         <div style="width:58%; margin:4px auto 10px auto; text-align:center; background:#b8dcf5; border:1px solid #5c98c6; border-radius:4px; padding:5px 12px; font-size:12.5px; font-weight:700; color:#111827;">
-          يتم كتابة هذا الجزء بشكل فردي
+          ${isAr ? 'يتم كتابة هذا الجزء بشكل فردي' : 'This section is completed individually'}
         </div>
 
-        <!-- Student Metadata Lines (Group Name STRICTLY BLANK if omitted) -->
-        <div style="font-size:11px; line-height:1.9; color:${INK_DARK}; margin-bottom:6px; text-align:right;">
+        <div style="font-size:11px; line-height:1.9; color:${INK_DARK}; margin-bottom:6px; text-align:${align};">
           <div>
-            <strong>اسم الطالب:</strong>
-            <span style="margin-right:8px;">${handSpan(member.name, 'rtl', 'lg', true)}</span>
+            <strong>${isAr ? 'اسم الطالب:' : 'Student Name:'}</strong>
+            <span style="${marginSide}:8px;">${handSpan(member.name, /[\u0600-\u06FF]/.test(member.name) ? 'rtl' : 'ltr', 'lg', true)}</span>
           </div>
           <div>
-            <strong>اسم المجموعة البحثية:</strong>
-            <span style="margin-right:8px;">${cleanGroupName ? handSpan(cleanGroupName, 'rtl', 'lg', true) : ''}</span>
+            <strong>${isAr ? 'اسم المجموعة البحثية:' : 'Research Team Name:'}</strong>
+            <span style="${marginSide}:8px;">${cleanGroupName ? handSpan(cleanGroupName, /[\u0600-\u06FF]/.test(cleanGroupName) ? 'rtl' : 'ltr', 'lg', true) : ''}</span>
           </div>
           <div>
-            <strong>السؤال البحثي الرئيسي:</strong>
-            <span style="margin-right:8px;">${handSpan(item.mainQuestion, itemDir, item.mainQuestion.length > 90 ? 'sm' : 'md')}</span>
+            <strong>${isAr ? 'السؤال البحثي الرئيسي:' : 'Main Research Question:'}</strong>
+            <span style="${marginSide}:8px;">${handSpan(item.mainQuestion, itemDir, item.mainQuestion.length > 90 ? 'sm' : 'md')}</span>
           </div>
         </div>
 
-        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:6px 0 4px 0; text-align:right;">
-          المرحلة الأولى: التهيئة واختيار خطة المشروع وإعداد خطة العمل:
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:6px 0 4px 0; text-align:${align};">
+          ${isAr ? 'المرحلة الأولى: التهيئة واختيار خطة المشروع وإعداد خطة العمل:' : 'Stage 1: Preparation, Project Plan Selection & Action Plan:'}
         </div>
 
         <table style="width:100%; border-collapse:collapse; font-size:10.5px; line-height:1.45; color:${INK_DARK}; margin-bottom:10px; table-layout:fixed; page-break-inside:avoid;">
           <tbody>
             <tr>
               <td style="border:1px solid ${BORDER_DARK}; padding:6px; width:24%; font-weight:700; text-align:center; vertical-align:middle;">
-                السؤال الفرعي المسؤول عنه
+                ${isAr ? 'السؤال الفرعي المسؤول عنه' : 'Assigned Sub-Question'}
               </td>
-              <td style="border:1px solid ${BORDER_DARK}; padding:6px 9px; width:76%; vertical-align:middle; text-align:${itemDir === 'rtl' ? 'right' : 'left'};" dir="${itemDir}">
+              <td style="border:1px solid ${BORDER_DARK}; padding:6px 9px; width:76%; vertical-align:middle; text-align:${align};" dir="${itemDir}">
                 ${handSpan(member.subQuestion || '', itemDir, 'md')}
               </td>
             </tr>
             <tr>
               <td style="border:1px solid ${BORDER_DARK}; padding:6px; font-weight:700; text-align:center; vertical-align:middle;">
-                الأدوات التي أرغب في استخدامها في المشروع
+                ${isAr ? 'الأدوات التي أرغب في استخدامها في المشروع' : 'Research Tools I Plan to Use'}
               </td>
-              <td style="border:1px solid ${BORDER_DARK}; padding:6px 9px; vertical-align:middle; text-align:right;">
-                ${handSpan(stage1.tools, 'rtl', 'md')}
-              </td>
-            </tr>
-            <tr>
-              <td style="border:1px solid ${BORDER_DARK}; padding:6px; font-weight:700; text-align:center; vertical-align:middle;">
-                مبررات اختيار الأدوات :
-              </td>
-              <td style="border:1px solid ${BORDER_DARK}; padding:6px 9px; vertical-align:middle; text-align:right;">
-                ${handSpan(stage1.reason, 'rtl', 'md')}
+              <td style="border:1px solid ${BORDER_DARK}; padding:6px 9px; vertical-align:middle; text-align:${align};">
+                ${handSpan(stage1.tools, dir, 'md')}
               </td>
             </tr>
             <tr>
               <td style="border:1px solid ${BORDER_DARK}; padding:6px; font-weight:700; text-align:center; vertical-align:middle;">
-                العينة أو الفترة الزمنية
+                ${isAr ? 'مبررات اختيار الأدوات :' : 'Justification for Tool Selection:'}
               </td>
-              <td style="border:1px solid ${BORDER_DARK}; padding:6px 9px; vertical-align:middle; text-align:right;">
-                ${handSpan(stage1.sample, 'rtl', 'md')}
-              </td>
-            </tr>
-            <tr>
-              <td style="border:1px solid ${BORDER_DARK}; padding:6px; font-weight:700; text-align:center; vertical-align:middle;">
-                المصادر الأولية المقترحة
-              </td>
-              <td style="border:1px solid ${BORDER_DARK}; padding:6px 9px; vertical-align:middle; text-align:right;">
-                ${handSpan(stage1.sources, 'rtl', 'md')}
+              <td style="border:1px solid ${BORDER_DARK}; padding:6px 9px; vertical-align:middle; text-align:${align};">
+                ${handSpan(stage1.reason, dir, 'md')}
               </td>
             </tr>
             <tr>
               <td style="border:1px solid ${BORDER_DARK}; padding:6px; font-weight:700; text-align:center; vertical-align:middle;">
-                التحديات المحتملة:
+                ${isAr ? 'العينة أو الفترة الزمنية' : 'Sample or Time Frame'}
               </td>
-              <td style="border:1px solid ${BORDER_DARK}; padding:6px 9px; vertical-align:middle; text-align:right;">
-                ${handSpan(stage1.challenges, 'rtl', 'md')}
+              <td style="border:1px solid ${BORDER_DARK}; padding:6px 9px; vertical-align:middle; text-align:${align};">
+                ${handSpan(stage1.sample, dir, 'md')}
+              </td>
+            </tr>
+            <tr>
+              <td style="border:1px solid ${BORDER_DARK}; padding:6px; font-weight:700; text-align:center; vertical-align:middle;">
+                ${isAr ? 'المصادر الأولية المقترحة' : 'Proposed Primary Sources'}
+              </td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:6px 9px; vertical-align:middle; text-align:${align};">
+                ${handSpan(stage1.sources, dir, 'md')}
+              </td>
+            </tr>
+            <tr>
+              <td style="border:1px solid ${BORDER_DARK}; padding:6px; font-weight:700; text-align:center; vertical-align:middle;">
+                ${isAr ? 'التحديات المحتملة:' : 'Potential Challenges:'}
+              </td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:6px 9px; vertical-align:middle; text-align:${align};">
+                ${handSpan(stage1.challenges, dir, 'md')}
               </td>
             </tr>
           </tbody>
         </table>
 
-        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:8px 0 2px 0; text-align:right;">
-          الخريطة الزمنية للمشروع
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:8px 0 2px 0; text-align:${align};">
+          ${isAr ? 'الخريطة الزمنية للمشروع' : 'Project Timeline'}
         </div>
-        <div style="font-size:10px; color:${INK_BODY}; margin-bottom:6px; text-align:right;">
-          تُحدث الخريطة عند الحاجة، مع تسجيل تاريخ التسليم الفعلي وما تم إنجازه
+        <div style="font-size:10px; color:${INK_BODY}; margin-bottom:6px; text-align:${align};">
+          ${isAr ? 'تُحدث الخريطة عند الحاجة، مع تسجيل تاريخ التسليم الفعلي وما تم إنجازه' : 'Update this timeline as needed, recording actual submission dates and progress.'}
         </div>
 
         <table style="width:100%; margin:0 auto; border-collapse:collapse; font-size:10px; line-height:1.4; color:${INK_DARK}; table-layout:fixed; page-break-inside:avoid;">
           <thead>
             <tr style="background:#1b4f7a; color:#ffffff;">
-              <th style="border:1px solid #153e63; padding:6px 5px; width:23%; text-align:center; font-weight:700;">المرحلة</th>
-              <th style="border:1px solid #153e63; padding:6px 5px; width:33%; text-align:center; font-weight:700;">المهام والأنشطة</th>
-              <th style="border:1px solid #153e63; padding:6px 5px; width:22%; text-align:center; font-weight:700;">حالة التنفيذ / ملاحظات</th>
-              <th style="border:1px solid #153e63; padding:6px 4px; width:11%; text-align:center; font-weight:700;">موعد البدء</th>
-              <th style="border:1px solid #153e63; padding:6px 4px; width:11%; text-align:center; font-weight:700;">موعد التسليم</th>
+              <th style="border:1px solid #153e63; padding:6px 5px; width:23%; text-align:center; font-weight:700;">${isAr ? 'المرحلة' : 'Stage'}</th>
+              <th style="border:1px solid #153e63; padding:6px 5px; width:33%; text-align:center; font-weight:700;">${isAr ? 'المهام والأنشطة' : 'Tasks & Activities'}</th>
+              <th style="border:1px solid #153e63; padding:6px 5px; width:22%; text-align:center; font-weight:700;">${isAr ? 'حالة التنفيذ / ملاحظات' : 'Status / Notes'}</th>
+              <th style="border:1px solid #153e63; padding:6px 4px; width:11%; text-align:center; font-weight:700;">${isAr ? 'موعد البدء' : 'Start Date'}</th>
+              <th style="border:1px solid #153e63; padding:6px 4px; width:11%; text-align:center; font-weight:700;">${isAr ? 'موعد التسليم' : 'Due Date'}</th>
             </tr>
           </thead>
           <tbody>
@@ -686,14 +739,14 @@ function buildIndividualFormHtml(
               .map(
                 (r) => `
               <tr>
-                <td style="border:1px solid ${BORDER_DARK}; padding:6px 5px; font-weight:600; text-align:right; vertical-align:middle;">
+                <td style="border:1px solid ${BORDER_DARK}; padding:6px 5px; font-weight:600; text-align:${align}; vertical-align:middle;">
                   ${r.stage}
                 </td>
                 <td style="border:1px solid ${BORDER_DARK}; padding:6px 5px; text-align:center; vertical-align:middle;">
                   ${r.tasks}
                 </td>
                 <td style="border:1px solid ${BORDER_DARK}; padding:6px 5px; text-align:center; vertical-align:middle;">
-                  ${handSpan(r.status, 'rtl', 'md')}
+                  ${handSpan(r.status, dir, 'md')}
                 </td>
                 <td style="border:1px solid ${BORDER_DARK}; padding:6px 4px; text-align:center; vertical-align:middle;">
                   &nbsp;
@@ -709,8 +762,8 @@ function buildIndividualFormHtml(
       </div>
 
       <div style="display:flex; justify-content:space-between; font-size:9.5px; color:${INK_MUTED}; border-top:1px solid ${BORDER_LIGHT}; padding-top:4px;">
-        <span>استمارة العمل الفردي — ${escapeHtml(member.name)}</span>
-        <span style="font-weight:700; color:${INK_DARK};">صفحة ${pageNo} من ${totalPages}</span>
+        <span>${isAr ? `استمارة العمل الفردي — ${escapeHtml(member.name)}` : `Individual Work Form — ${escapeHtml(member.name)}`}</span>
+        <span style="font-weight:700; color:${INK_DARK};">${isAr ? `صفحة ${pageNo} من ${totalPages}` : `Page ${pageNo} of ${totalPages}`}</span>
       </div>
     </div>
   `;
@@ -745,7 +798,7 @@ function buildTocPageHtml(
         <table style="width:100%; border-collapse:collapse; font-size:12px; page-break-inside:avoid;">
           <thead>
             <tr style="background:${TABLE_HEADER_BG}; color:${INK_DARK};">
-              <th style="border:1px solid ${BORDER_LIGHT}; padding:8px 6px; width:38px; text-align:center;">م</th>
+              <th style="border:1px solid ${BORDER_LIGHT}; padding:8px 6px; width:38px; text-align:center;">${isAr ? 'م' : '#'}</th>
               <th style="border:1px solid ${BORDER_LIGHT}; padding:8px 10px; text-align:${isAr ? 'right' : 'left'};">${isAr ? 'القسم / المبحث' : 'Section / Chapter'}</th>
               <th style="border:1px solid ${BORDER_LIGHT}; padding:8px 6px; width:64px; text-align:center;">${isAr ? 'الصفحة' : 'Page'}</th>
             </tr>
@@ -778,9 +831,6 @@ function buildTocPageHtml(
 
 // -----------------------------------------------------------------------------
 // Dynamic Eye-Comfortable Typography Profile Auto-Tuner
-// Automatically tunes font sizes, line-height, paragraph spacing, table padding,
-// and page margins so EVERY research PDF lands cleanly within 20–30 pages
-// (sweet spot 24–26 pages) with balanced, relaxed academic Word readability.
 // -----------------------------------------------------------------------------
 const MIN_TOTAL_PAGES = 20;
 const MAX_TOTAL_PAGES = 30;
@@ -789,7 +839,7 @@ const IDEAL_MAX_TOTAL = 27;
 const IDEAL_TARGET_TOTAL = 25;
 
 interface BodyStyleProfile {
-  t: number; // 0 = tighter (for very long papers), 1 = spacious textbook (for shorter papers)
+  t: number;
   padTop: number;
   padSide: number;
   padBottom: number;
@@ -872,10 +922,6 @@ function buildBodyProfile(rawT: number): BodyStyleProfile {
   };
 }
 
-// -----------------------------------------------------------------------------
-// Simple Word-Style Section Title Block (NO badges, NO colored cards, NO clutter)
-// page-break-after: avoid ONLY on headings
-// -----------------------------------------------------------------------------
 function buildCleanSectionHeaderHtml(
   title: string,
   isAr: boolean,
@@ -895,9 +941,6 @@ function buildCleanSectionHeaderHtml(
   `;
 }
 
-// -----------------------------------------------------------------------------
-// Continuous-Flow Atomic Block Stream (Row-by-row table splitting + repeated thead)
-// -----------------------------------------------------------------------------
 type FlowAtom =
   | {
       kind: 'section_header';
@@ -925,7 +968,6 @@ type FlowAtom =
       keepWithNext: false;
     };
 
-// Measured piece ready to be placed onto an A4 content page
 interface MeasuredPiece {
   html: string;
   height: number;
@@ -1025,8 +1067,10 @@ function buildSubjectFlowAtoms(
         subtitle = `${preparedLabel} ${member.name}`;
         meta = { studentName: member.name, subQuestion: member.subQuestion };
       }
-    } else if (isFieldStudy && isAr) {
-      subtitle = 'استمارة الاستبيان (11 عبارة وسؤالان مفتوحان) وتحليل النتائج';
+    } else if (isFieldStudy) {
+      subtitle = isAr
+        ? 'استمارة الاستبيان (11 عبارة وسؤالان مفتوحان) وتحليل النتائج'
+        : 'Survey Form (11 Statements & 2 Open-Ended Questions) and Results Analysis';
     }
 
     atoms.push({
@@ -1269,7 +1313,6 @@ async function runPaginationTrial(
   for (let i = 0; i < pieces.length; i++) {
     const piece = pieces[i];
 
-    // Fallback clean section break ONLY when an unusually short paper needs breathing room to reach >= 20 pages
     if (breakBeforeSections && piece.kind === 'section_header' && current.length > 0) {
       pushPage();
     }
@@ -1352,8 +1395,6 @@ async function runPaginationTrial(
   return { profile, pages, sectionPageOffsets, lastPageFillRatio };
 }
 
-// Auto-tune typography smoothly via binary search so total pages ALWAYS falls inside [20, 30]
-// with comfortable reading size and balanced pages.
 async function measureAndPaginateFlow(
   host: HTMLElement,
   item: ResearchOrderItem,
@@ -1376,12 +1417,10 @@ async function measureAndPaginateFlow(
         : (count - maxBody) * 100;
     const distFromIdeal = Math.abs(count - idealTargetBody) * 3;
     const sparseLastPenalty = res.lastPageFillRatio < 0.25 ? (0.25 - res.lastPageFillRatio) * 18 : 0;
-    // Prefer comfortable mid-high readability when tied
     const comfortBonus = Math.abs(res.profile.t - 0.62) * 1.5;
     return rangePenalty + distFromIdeal + sparseLastPenalty + comfortBonus;
   };
 
-  // Start at a comfortable, relaxed academic Word sweet spot (t = 0.62)
   let low = 0.0;
   let high = 1.0;
   let best = await runPaginationTrial(host, item, atoms, buildBodyProfile(0.62), false);
@@ -1417,8 +1456,6 @@ async function measureAndPaginateFlow(
     }
   }
 
-  // Edge case 1: Unusually short paper — even at spacious t=1.0 still below 20 pages.
-  // Enable clean section breaks ONLY here so total pages reaches >= 20 gracefully without oversized cartoon fonts.
   if (best.pages.length < minBody) {
     const candidates = [0.72, 0.85, 0.96, 1.0];
     for (const ct of candidates) {
@@ -1430,7 +1467,6 @@ async function measureAndPaginateFlow(
         best = trial;
       }
     }
-    // If still slightly below minBody with section breaks on, try gently down-scaled single-column spacing
     if (best.pages.length < minBody) {
       const extraSpacious = buildBodyProfile(1.0);
       extraSpacious.pLine = 2.08;
@@ -1445,7 +1481,6 @@ async function measureAndPaginateFlow(
     }
   }
 
-  // Edge case 2: Very long paper still above 30 pages at t=0.0 — gently tighten slightly further to respect <= 30
   if (best.pages.length > maxBody) {
     const compact = buildBodyProfile(0.0);
     compact.pSize = 10.6;
@@ -1510,7 +1545,6 @@ async function renderPlannedItemsToPdf(
   try {
     onProgress?.(0, 1, 'جاري ضبط الخطوط وتوزيع الصفحات بتوازن...');
 
-    // 1. Auto-tune typography & paginate every subject to stay strictly within 20–30 pages
     const measuredSubjects: Array<{
       item: ResearchOrderItem;
       scopedMembers: typeof order.members;
@@ -1521,7 +1555,7 @@ async function renderPlannedItemsToPdf(
 
     for (const entry of itemsToRender) {
       const scopedMembers = getMembersForOrderItem(order.members, entry.item);
-      const fixedFrontPages = 1 + scopedMembers.length + 1; // Teamwork + Individual Forms + TOC
+      const fixedFrontPages = 1 + scopedMembers.length + 1;
       const atoms = buildSubjectFlowAtoms(order, entry.item, entry.subjSections);
       const trial = await measureAndPaginateFlow(host, entry.item, atoms, fixedFrontPages);
       measuredSubjects.push({
@@ -1533,13 +1567,11 @@ async function renderPlannedItemsToPdf(
       });
     }
 
-    // 2. Compute exact total page count
     const totalPages = measuredSubjects.reduce(
       (sum, s) => sum + 1 + s.scopedMembers.length + 1 + s.pages.length,
       0
     );
 
-    // 3. Build final HTML pages (hard breaks ONLY after Teamwork Form, each Individual Form, & TOC)
     const pageHtmlList: Array<{ html: string; profile?: BodyStyleProfile }> = [];
     let pageCounter = 1;
 
@@ -1547,14 +1579,12 @@ async function renderPlannedItemsToPdf(
       const effectiveOrder: ResearchOrder = { ...order, members: s.scopedMembers };
       const isAr = s.item.language === 'ar';
 
-      // Page 1: Teamwork Form (unchanged)
       const teamworkPageNo = pageCounter;
       pageHtmlList.push({
         html: buildTeamworkFormHtml(effectiveOrder, s.item, teamworkPageNo, totalPages),
       });
       pageCounter++;
 
-      // Pages 2..1+N: Individual Work Forms (unchanged)
       const firstIndivPageNo = pageCounter;
       for (let m = 0; m < s.scopedMembers.length; m++) {
         pageHtmlList.push({
@@ -1563,7 +1593,6 @@ async function renderPlannedItemsToPdf(
         pageCounter++;
       }
 
-      // TOC Page (unchanged layout, 100% exact measured page numbers!)
       const tocPageNo = pageCounter;
       const contentStartPage = tocPageNo + 1;
       const tocEntries: Array<{ title: string; subtitle?: string; pageNo: number }> = [
@@ -1585,7 +1614,6 @@ async function renderPlannedItemsToPdf(
       });
       pageCounter++;
 
-      // Comfortably spaced, dynamically tuned research body pages
       for (const pagePieces of s.pages) {
         const bodyHtml = renderPackedPageContentHtml(pagePieces, s.profile);
         pageHtmlList.push({
@@ -1596,7 +1624,6 @@ async function renderPlannedItemsToPdf(
       }
     }
 
-    // 4. Render every page to crisp A4 PDF via html2canvas + jsPDF
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
     const pdfW = pdf.internal.pageSize.getWidth();
     const pdfH = pdf.internal.pageSize.getHeight();

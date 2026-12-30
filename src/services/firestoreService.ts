@@ -542,6 +542,33 @@ export async function resolveSystemAlert(alertId: string): Promise<void> {
   }
 }
 
+export async function deleteOrderAndSubcollections(orderId: string): Promise<void> {
+  // 1. Delete receipt attachment if stored in subcollection
+  try {
+    await deleteDoc(doc(db, 'orders', orderId, 'attachments', 'receipt'));
+  } catch {
+    // Ignore if attachment doesn't exist or is stored in Firebase Storage
+  }
+
+  // 2. Delete any generated research sections
+  try {
+    const sectionsSnap = await getDocs(collection(db, 'orders', orderId, 'research'));
+    for (const secDoc of sectionsSnap.docs) {
+      await deleteDoc(secDoc.ref);
+    }
+  } catch {
+    // Ignore if no research sections exist
+  }
+
+  // 3. Delete the order document itself
+  const orderPath = `orders/${orderId}`;
+  try {
+    await deleteDoc(doc(db, 'orders', orderId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, orderPath);
+  }
+}
+
 export async function updateOrderAdminStatus(
   orderId: string,
   updates: {
@@ -551,6 +578,12 @@ export async function updateOrderAdminStatus(
     adminNote?: string;
   }
 ): Promise<void> {
+  // Auto-delete rejected orders to save Firestore storage and read quota
+  if (updates.status === 'rejected') {
+    await deleteOrderAndSubcollections(orderId);
+    return;
+  }
+
   const path = `orders/${orderId}`;
   try {
     const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };

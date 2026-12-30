@@ -114,46 +114,6 @@ async function compressImageToDataUrlSafe(
   return { dataUrl: rawDataUrl, blob: file, mimeType: fallbackMime };
 }
 
-  // 2. Try compressing via Canvas (smaller & faster JPEG)
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('Image load failed'));
-      image.src = rawDataUrl;
-    });
-
-    const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-    const width = Math.max(1, Math.round(img.width * scale));
-    const height = Math.max(1, Math.round(img.height * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas context unavailable');
-
-    ctx.drawImage(img, 0, 0, width, height);
-    const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error('Blob conversion failed'))),
-        'image/jpeg',
-        quality
-      );
-    });
-
-    return { dataUrl: compressedDataUrl, blob, mimeType: 'image/jpeg' };
-  } catch {
-    // 3. Fallback: If canvas fails (e.g. unusual mobile format), return original file directly
-    return {
-      dataUrl: rawDataUrl,
-      blob: file,
-      mimeType: file.type || 'image/jpeg',
-    };
-  }
-}
-
 export async function ensureUserProfile(profile: {
   uid: string;
   fullName: string;

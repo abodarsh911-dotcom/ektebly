@@ -463,13 +463,25 @@ export async function fetchMyOrders(uid: string): Promise<ResearchOrder[]> {
 export async function fetchAllOrdersForAdmin(): Promise<ResearchOrder[]> {
   const path = 'orders';
   try {
-    const q = query(collection(db, path), limit(100));
+    const q = query(
+      collection(db, path),
+      orderBy('createdAt', 'desc'),
+      limit(2000)
+    );
     const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => ({ ...(d.data() as ResearchOrder), id: d.id }))
-      .sort((a, b) => getTimeMs(b.createdAt) - getTimeMs(a.createdAt));
+    return snap.docs.map((d) => ({ ...(d.data() as ResearchOrder), id: d.id }));
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+    // Fallback if orderBy fails for any reason
+    try {
+      const qFallback = query(collection(db, path), limit(2000));
+      const snap = await getDocs(qFallback);
+      return snap.docs
+        .map((d) => ({ ...(d.data() as ResearchOrder), id: d.id }))
+        .sort((a, b) => getTimeMs(b.createdAt) - getTimeMs(a.createdAt));
+    } catch (innerErr) {
+      handleFirestoreError(innerErr, OperationType.LIST, path);
+    }
+    throw error;
   }
 }
 

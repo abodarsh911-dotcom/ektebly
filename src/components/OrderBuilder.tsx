@@ -189,7 +189,6 @@ export function OrderBuilder({
   }, [educationSystem, selectedSubjectIds]);
 
   const primaryTitle = primarySubjectObj ? (subjectDetails[primarySubjectObj.id]?.title || '').trim() : '';
-  const primaryMainQuestion = primarySubjectObj ? (subjectDetails[primarySubjectObj.id]?.mainQuestion || '').trim() : '';
   const normalizedSenderPhone = senderPhone.replace(/\s+/g, '');
 
   const isSingleSuggestUnlocked =
@@ -265,18 +264,31 @@ export function OrderBuilder({
     setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, [field]: value } : m)));
   };
 
-  const handleReceiptChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleReceiptChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       setSubmitError('يرجى اختيار صورة صالحة لإثبات التحويل.');
       return;
     }
-    setReceiptFile(file);
     setSubmitError('');
-    const reader = new FileReader();
-    reader.onload = () => setReceiptPreview(String(reader.result || ''));
-    reader.readAsDataURL(file);
+
+    // Copy the image bytes into memory IMMEDIATELY while the Google Photos URI is still alive!
+    try {
+      const buffer = await file.arrayBuffer();
+      const localFile = new File([buffer], file.name || 'receipt.jpg', {
+        type: file.type || 'image/jpeg',
+      });
+      setReceiptFile(localFile);
+      const previewUrl = URL.createObjectURL(localFile);
+      setReceiptPreview(previewUrl);
+    } catch {
+      // Fallback to classic FileReader if arrayBuffer fails
+      setReceiptFile(file);
+      const reader = new FileReader();
+      reader.onload = () => setReceiptPreview(String(reader.result || ''));
+      reader.readAsDataURL(file);
+    }
   };
 
   const copyValue = async (val: string, key: string) => {

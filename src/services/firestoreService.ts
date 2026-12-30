@@ -38,18 +38,81 @@ export function makeSafeId(prefix = 'ord'): string {
   return `${prefix}_${Date.now()}_${rand}`;
 }
 
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
 async function compressImageToDataUrlSafe(
   file: File,
   maxWidth = 960,
   quality = 0.72
 ): Promise<{ dataUrl: string; blob: Blob; mimeType: string }> {
-  // 1. Read file as DataURL first
+  const fallbackMime = file.type || 'image/jpeg';
+
+  // Method 1: URL.createObjectURL + Canvas (الأضمن على متصفحات الموبايل)
+  let objectUrl = '';
+  try {
+    objectUrl = URL.createObjectURL(file);
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('ObjectURL load failed'));
+      image.src = objectUrl;
+    });
+
+    const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas context unavailable');
+
+    ctx.drawImage(img, 0, 0, width, height);
+    const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('Blob conversion failed'))),
+        'image/jpeg',
+        quality
+      );
+    });
+
+    return { dataUrl: compressedDataUrl, blob, mimeType: 'image/jpeg' };
+  } catch {
+    // Fall through to Method 2
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+
+  // Method 2: file.arrayBuffer() -> Base64 DataURL
+  try {
+    const buffer = await file.arrayBuffer();
+    const base64 = arrayBufferToBase64(buffer);
+    const dataUrl = `data:${fallbackMime};base64,${base64}`;
+    return { dataUrl, blob: file, mimeType: fallbackMime };
+  } catch {
+    // Fall through to Method 3
+  }
+
+  // Method 3: Classic FileReader fallback
   const rawDataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
     reader.onerror = () => reject(new Error('تعذر قراءة الصورة المختارة.'));
     reader.readAsDataURL(file);
   });
+
+  return { dataUrl: rawDataUrl, blob: file, mimeType: fallbackMime };
+}
 
   // 2. Try compressing via Canvas (smaller & faster JPEG)
   try {

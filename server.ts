@@ -957,6 +957,7 @@ app.post('/api/research/generate-section-stream', async (req: Request, res: Resp
       members,
     });
 
+    const minWordsRequired = Math.max(200, Math.floor(blueprint.targetWords * 0.45));
     let fullText = '';
     let modelUsed = attempts[0].model;
     let lastError: unknown = null;
@@ -995,11 +996,21 @@ app.post('/api/research/generate-section-stream', async (req: Request, res: Resp
           }
         }
 
-        if (fullText.trim().length >= 120) {
+        const actualWords = countWords(fullText);
+        if (actualWords >= minWordsRequired) {
           lastError = null;
           break;
         }
-        lastError = new Error('EMPTY_OUTPUT');
+        lastError = new Error(`TRUNCATED_OUTPUT (${actualWords}/${minWordsRequired} words)`);
+        const nextAttempt = attempts[idx + 1];
+        if (nextAttempt) {
+          sendEvent('fallback', {
+            from: attempt.model,
+            to: nextAttempt.model,
+            reason: `تم استلام نص غير مكتمل (${actualWords} كلمة)، جاري إعادة التوليد تلقائياً لضمان اكتمال القسم...`,
+          });
+          continue;
+        }
       } catch (err) {
         lastError = err;
         const nextAttempt = attempts[idx + 1];
@@ -1019,14 +1030,15 @@ app.post('/api/research/generate-section-stream', async (req: Request, res: Resp
     }
 
     const content = fullText.trim();
-    if (!content || content.length < 120) {
+    const actualWords = countWords(content);
+    if (!content || actualWords < minWordsRequired) {
       if (lastError) {
         const classified = classifyGeminiError(lastError, modelUsed);
         sendEvent('error', { alertCode: classified.code, alertMessage: classified.adminMessage });
       } else {
         sendEvent('error', {
-          alertCode: 'EMPTY_OUTPUT',
-          alertMessage: `عاد القسم رقم ${sectionIndex + 1} بمحتوى قصير جداً أو فارغ.`,
+          alertCode: 'TRUNCATED_OUTPUT',
+          alertMessage: `عاد القسم رقم ${sectionIndex + 1} بمحتوى ناقص (${actualWords} كلمة فقط).`,
         });
       }
       res.end();
@@ -1039,7 +1051,7 @@ app.post('/api/research/generate-section-stream', async (req: Request, res: Resp
         title: blueprint.title,
         content,
         language,
-        wordCount: countWords(content),
+        wordCount: actualWords,
         modelUsed,
       },
     });
@@ -1098,6 +1110,7 @@ app.post('/api/research/generate-section', async (req: Request, res: Response) =
       members,
     });
 
+    const minWordsRequired = Math.max(200, Math.floor(blueprint.targetWords * 0.45));
     let content = '';
     let modelUsed = attempts[0].model;
     let lastError: unknown = null;
@@ -1115,11 +1128,12 @@ app.post('/api/research/generate-section', async (req: Request, res: Response) =
           store: false,
         });
         content = (interaction.output_text || '').trim();
-        if (content.length >= 120) {
+        const actualWords = countWords(content);
+        if (actualWords >= minWordsRequired) {
           lastError = null;
           break;
         }
-        lastError = new Error('EMPTY_OUTPUT');
+        lastError = new Error(`TRUNCATED_OUTPUT (${actualWords}/${minWordsRequired} words)`);
       } catch (err) {
         lastError = err;
         if (isRetryableModelError(err)) continue;
@@ -1127,8 +1141,9 @@ app.post('/api/research/generate-section', async (req: Request, res: Response) =
       }
     }
 
-    if (!content || content.length < 120) {
-      if (lastError && lastError instanceof Error && lastError.message !== 'EMPTY_OUTPUT') {
+    const actualWords = countWords(content);
+    if (!content || actualWords < minWordsRequired) {
+      if (lastError && lastError instanceof Error && !lastError.message.startsWith('TRUNCATED_OUTPUT')) {
         const classified = classifyGeminiError(lastError, modelUsed);
         res.status(502).json({
           ok: false,
@@ -1139,8 +1154,8 @@ app.post('/api/research/generate-section', async (req: Request, res: Response) =
       }
       res.status(502).json({
         ok: false,
-        alertCode: 'EMPTY_OUTPUT',
-        alertMessage: `عاد القسم رقم ${sectionIndex + 1} بمحتوى قصير جداً أو فارغ.`,
+        alertCode: 'TRUNCATED_OUTPUT',
+        alertMessage: `عاد القسم رقم ${sectionIndex + 1} بمحتوى ناقص (${actualWords} كلمة فقط).`,
       });
       return;
     }
@@ -1152,7 +1167,7 @@ app.post('/api/research/generate-section', async (req: Request, res: Response) =
         title: blueprint.title,
         content,
         language,
-        wordCount: countWords(content),
+        wordCount: actualWords,
         modelUsed,
       },
     });

@@ -772,6 +772,12 @@ export async function runAutomatedResearchGeneration(
   apiConfig: AdminApiConfig,
   onProgress?: (progress: LiveGenerationProgress) => void
 ): Promise<{ ok: boolean; alertMessage?: string; totalWords?: number }> {
+  // استمارة الجلسة الثانية لا تحتاج توليد بالذكاء الاصطناعي — تفعيل التحميل مباشرة
+  if (order.packageType === 'session2') {
+    await updateOrderAdminStatus(order.id, { status: 'completed', hasGenerationAlert: false });
+    return { ok: true, totalWords: 0 };
+  }
+
   const items = order.items || [];
   const startedAtMs = Date.now();
   const preferredModel =

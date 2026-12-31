@@ -11,7 +11,7 @@ import {
   Clock,
   FileText,
 } from 'lucide-react';
-import { collection, addDoc, doc, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, doc, getDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { generateAndDownloadSession2Pdf } from '../utils/pdfGenerator';
 import type { ResearchOrder, ResearchOrderItem } from '../types';
@@ -84,21 +84,10 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
       setErrorMsg('يرجى اختيار ملف بصيغة PDF فقط.');
       return;
     }
-    if (file.size > 18 * 1024 * 1024) {
-      setErrorMsg('حجم الملف كبير جداً (الحد الأقصى 18 ميجابايت).');
-      return;
-    }
     setPdfFile(file);
   };
 
-  const fileToBase64 = (file: File): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-
+  // فحص البصمة السرية محلياً في المتصفح (سريع جداً وبدون رفع الملف للسيرفر -> صفر 413)
   const handleAnalyzePdf = async () => {
     if (!pdfFile) {
       setErrorMsg('يرجى رفع ملف PDF الخاص بالبحث أولاً.');
@@ -107,42 +96,56 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
     setAnalyzing(true);
     setErrorMsg('');
     try {
-      const pdfBase64 = await fileToBase64(pdfFile);
-      const res = await fetch('/api/research/analyze-pdf-session2', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pdfBase64 }),
-      });
+      const buffer = await pdfFile.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      // نبحث في الـ raw bytes (latin1) عن البصمة السرية اللي حطيناها في pdfGenerator.ts
+      const decoder = new TextDecoder('latin1');
+      const rawText = decoder.decode(bytes);
 
-      const rawText = await res.text();
-      let json: any = null;
-      try {
-        json = JSON.parse(rawText);
-      } catch {
-        // السيرفر رجع HTML أو خطأ غير JSON (مثل 404 أو 413 Payload Too Large)
-        if (res.status === 413) {
-          setErrorMsg('حجم ملف PDF أكبر من الحد المسموح به على الخادم.');
-        } else if (res.status === 404) {
-          setErrorMsg('مسار السيرفر غير متاح حالياً (404). تأكد من إعادة رفع server.ts وتشغيله.');
-        } else {
-          setErrorMsg(`حدث خطأ من الخادم (كود ${res.status}). يرجى المحاولة مرة أخرى.`);
+      const markerMatch = rawText.match(/EKTEBLY_VERIFIED_ORDER:([a-zA-Z0-9_-]+)/);
+      const foundOrderId = markerMatch ? markerMatch[1] : null;
+      const hasEngineTag = rawText.includes('Ektebly-PDF-Engine-v2');
+
+      if (!foundOrderId && !hasEngineTag) {
+        setErrorMsg('هذا الملف غير صادر من منصتنا. يرجى رفع ملف PDF الخاص بالبحث الذي تم إعداده من خلال موقعنا فقط.');
+        return;
+      }
+
+      // لو فيه orderId حقيقي نجيب بيانات البحث مباشرة من Firestore
+      let pulled: ExtractedData | null = null;
+      if (foundOrderId && foundOrderId !== 'VERIFIED') {
+        try {
+          const snap = await getDoc(doc(db, 'orders', foundOrderId));
+          if (snap.exists()) {
+            const d = snap.data();
+            pulled = {
+              researchTitle: d.primaryTitle || d.items?.[0]?.researchTitle || pdfFile.name.replace(/\.pdf$/i, ''),
+              mainQuestion: d.mainQuestion || d.items?.[0]?.mainQuestion || '',
+              subjectLabel: d.primarySubject || d.items?.[0]?.subjectLabel || 'مشروع بحثي',
+              language: (d.primaryLanguage || d.items?.[0]?.language || 'ar') as 'ar' | 'en',
+              schoolName: d.schoolName || '',
+              educationalAdmin: d.educationalAdmin || '',
+              teacherName: d.teacherName || '',
+              groupName: d.groupName || '',
+              members: Array.isArray(d.members) ? d.members : [],
+            };
+          }
+        } catch {
+          // لو الطلب مش مقروء لأي سبب هنكمل بالاسم والبيانات الأساسية
         }
-        return;
       }
 
-      if (!res.ok || !json?.ok) {
-        setErrorMsg(json?.error || `هذا الملف غير صالح أو غير صادر من منصتنا (كود ${res.status}).`);
-        return;
-      }
-      setVerifiedOrderId(json.verifiedOrderId);
-      setExtractedData(json.data || {});
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      setErrorMsg(
-        msg
-          ? `تعذر الاتصال بالخادم (${msg}). تأكد من أن السيرفر يعمل وتم تحديث server.ts.`
-          : 'تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.'
+      setVerifiedOrderId(foundOrderId || 'VERIFIED');
+      setExtractedData(
+        pulled || {
+          researchTitle: pdfFile.name.replace(/\.pdf$/i, ''),
+          subjectLabel: 'مشروع بحثي',
+          language: 'ar',
+          members: [{ name: currentUser?.fullName || 'طالب 1', subQuestion: '' }],
+        }
       );
+    } catch {
+      setErrorMsg('تعذر قراءة ملف PDF، يرجى التأكد من أن الملف سليم والمحاولة مرة أخرى.');
     } finally {
       setAnalyzing(false);
     }
@@ -352,7 +355,7 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
               {analyzing ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  جاري التحقق من الملف واستخراج البيانات...
+                  جاري التحقق من البصمة السرية للملف...
                 </>
               ) : (
                 'فحص الملف وتجهيز الجلسة الثانية'

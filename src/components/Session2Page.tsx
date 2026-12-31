@@ -87,7 +87,7 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
     setPdfFile(file);
   };
 
-  // فحص البصمة السرية محلياً في المتصفح (سريع جداً وبدون رفع الملف للسيرفر -> صفر 413)
+  // فحص البصمة السرية محلياً في المتصفح (سريع وبدون رفع الملف للسيرفر -> يتفادى 413)
   const handleAnalyzePdf = async () => {
     if (!pdfFile) {
       setErrorMsg('يرجى رفع ملف PDF الخاص بالبحث أولاً.');
@@ -98,15 +98,15 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
     try {
       const buffer = await pdfFile.arrayBuffer();
       const bytes = new Uint8Array(buffer);
-      // نبحث في الـ raw bytes (latin1) عن البصمة السرية اللي حطيناها في pdfGenerator.ts
       const decoder = new TextDecoder('latin1');
       const rawText = decoder.decode(bytes);
 
       const markerMatch = rawText.match(/EKTEBLY_VERIFIED_ORDER:([a-zA-Z0-9_-]+)/);
       const foundOrderId = markerMatch ? markerMatch[1] : null;
       const hasEngineTag = rawText.includes('Ektebly-PDF-Engine-v2');
+      const isLegacyEkteblyFile = pdfFile.name.includes('اكتب-لي');
 
-      if (!foundOrderId && !hasEngineTag) {
+      if (!foundOrderId && !hasEngineTag && !isLegacyEkteblyFile) {
         setErrorMsg('هذا الملف غير صادر من منصتنا. يرجى رفع ملف PDF الخاص بالبحث الذي تم إعداده من خلال موقعنا فقط.');
         return;
       }

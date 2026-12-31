@@ -14,6 +14,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { MyOrders } from './components/MyOrders';
 import { ActiveTab, Navbar } from './components/Navbar';
 import { OrderBuilder } from './components/OrderBuilder';
+import Session2Page from './components/Session2Page';
 import { WhatsAppButton } from './components/WhatsAppButton';
 import { auth, googleProvider } from './lib/firebase';
 import {
@@ -264,6 +265,18 @@ export default function App() {
                   canWriteCloud={Boolean(firebaseUser)}
                   onRequireGoogleSync={() => void handleGoogleSignIn()}
                   onOrderSubmitted={() => setActiveTab('orders')}
+                />
+              )}
+
+              {activeTab === 'session2' && (
+                <Session2Page
+                  currentUser={{
+                    uid: activeUid,
+                    fullName: displayName,
+                    phone: isInternalPhoneEmail(firebaseUser?.email)
+                      ? extractPhoneFromEmail(firebaseUser?.email)
+                      : phoneUser?.phone || '',
+                  }}
                 />
               )}
 

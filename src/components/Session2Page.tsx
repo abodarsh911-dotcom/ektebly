@@ -1,398 +1,640 @@
-rules_version = '2';
+import React, { useState, useEffect } from 'react';
+import {
+  FileUp,
+  Lock,
+  Unlock,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Download,
+  Phone,
+  Clock,
+  FileText,
+  Users,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { auth, db } from '../lib/firebase';
+import { makeSafeId } from '../services/firestoreService';
+import { generateAndDownloadSession2Pdf } from '../utils/pdfGenerator';
+import type { ResearchOrder, ResearchOrderItem } from '../types';
 
-service cloud.firestore {
-  match /databases/{database}/documents {
+interface Session2PageProps {
+  currentUser?: {
+    uid: string;
+    fullName?: string;
+    phone?: string;
+  } | null;
+}
 
-    // Global Safety Net (Default Deny)
-    match /{document=**} {
-      allow read, write: if false;
+interface MemberItem {
+  name: string;
+  subQuestion: string;
+}
+
+interface ExtractedData {
+  researchTitle?: string;
+  mainQuestion?: string;
+  subjectLabel?: string;
+  language?: 'ar' | 'en';
+  schoolName?: string;
+  educationalAdmin?: string;
+  teacherName?: string;
+  groupName?: string;
+  members?: MemberItem[];
+  isExternal?: boolean;
+  priceEgp?: number;
+}
+
+const EGYPT_PHONE_REGEX = /^01[0125]\d{8}$/;
+const STORAGE_KEY = 'ektebly_last_session2_order_id';
+
+export default function Session2Page({ currentUser }: Session2PageProps) {
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [verifiedOrderId, setVerifiedOrderId] = useState<string | null>(null);
+  const [extractedData, setExtractedData] = useState<ExtractedData | null>(null);
+
+  // بيانات الاستمارة القابلة للتعديل/الاستكمال قبل الإرسال
+  const [groupName, setGroupName] = useState('');
+  const [mainQuestion, setMainQuestion] = useState('');
+  const [members, setMembers] = useState<MemberItem[]>([]);
+
+  const [senderPhone, setSenderPhone] = useState(currentUser?.phone || '');
+  const [submitting, setSubmitting] = useState(false);
+
+  const [activeOrderId, setActiveOrderId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY);
+    } catch {
+      return null;
     }
+  });
+  const [orderStatus, setOrderStatus] = useState<'pending_review' | 'completed' | 'rejected' | null>(null);
+  const [savedOrderData, setSavedOrderData] = useState<any>(null);
 
-    // حسابات رقم الهاتف (للسيرفر عبر REST API)
-    match /phone_accounts/{phone} {
-      allow read, write: if true;
+  const [downloading, setDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState('');
+
+  // متابعة حالة الطلب لحظياً من Firestore عشان القفل يتفتح أول ما الأدمن يوافق
+  useEffect(() => {
+    if (!activeOrderId) return;
+    const unsub = onSnapshot(doc(db, 'orders', activeOrderId), (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data();
+      setOrderStatus(data.status || 'pending_review');
+      setSavedOrderData({ id: snap.id, ...data });
+    });
+    return () => unsub();
+  }, [activeOrderId]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setErrorMsg('');
+    setExtractedData(null);
+    setVerifiedOrderId(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.type !== 'application/pdf') {
+      setErrorMsg('يرجى اختيار ملف بصيغة PDF فقط.');
+      return;
     }
+    setPdfFile(file);
+  };
 
-    // ---------------------------------------------------------
-    // Global Hardened Primitives
-    // ---------------------------------------------------------
-    function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+  // فحص البصمة السرية محلياً في المتصفح (5 جنيه لملفات المنصة / 10 جنيه للملفات الخارجية)
+  const handleAnalyzePdf = async () => {
+    if (!pdfFile) {
+      setErrorMsg('يرجى رفع ملف PDF الخاص بالبحث أولاً.');
+      return;
     }
+    setAnalyzing(true);
+    setErrorMsg('');
+    try {
+      const buffer = await pdfFile.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      const decoder = new TextDecoder('latin1');
+      const rawText = decoder.decode(bytes);
 
-    function incoming() {
-      return request.resource.data;
-    }
+      const markerMatch = rawText.match(/EKTEBLY_VERIFIED_ORDER:([a-zA-Z0-9_-]+)/);
+      const foundOrderId = markerMatch ? markerMatch[1] : null;
+      const hasEngineTag = rawText.includes('Ektebly-PDF-Engine-v2');
+      const isLegacyEkteblyFile = pdfFile.name.includes('اكتب-لي');
 
-    function existing() {
-      return resource.data;
-    }
+      const isEkteblyFile = Boolean(foundOrderId || hasEngineTag || isLegacyEkteblyFile);
+      const isExternal = !isEkteblyFile;
+      const priceEgp = isExternal ? 10 : 5;
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isPhoneAuthUser() {
-      return isSignedIn()
-        && request.auth.token.email is string
-        && request.auth.token.email.matches('.*@phone\\.ektebly\\.app$');
-    }
-
-    function isVerified() {
-      return isSignedIn() && (
-        request.auth.token.email_verified == true ||
-        isPhoneAuthUser()
-      );
-    }
-
-    function isBootstrappedAdmin() {
-      return isSignedIn() && (
-        (request.auth.token.email_verified == true && request.auth.token.email == 'abodarsh911@gmail.com') ||
-        request.auth.token.email == '01157258971@phone.ektebly.app' ||
-        request.auth.token.email == '01151505979@phone.ektebly.app'
-      );
-    }
-
-    function isAdmin() {
-      return isSignedIn() && (
-        isBootstrappedAdmin() ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
-    }
-
-    function isOwner(ownerId) {
-      return isSignedIn() && request.auth.uid == ownerId;
-    }
-
-    function isValidOptionalString(data, field, maxLen) {
-      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
-    }
-
-    function isValidLanguage(lang) {
-      return lang is string && lang in ['ar', 'en', 'fr', 'de', 'it', 'es'];
-    }
-
-    // ---------------------------------------------------------
-    // Validation Blueprints
-    // ---------------------------------------------------------
-    function isValidUserProfile(data, userId) {
-      return data.keys().hasAll(['uid', 'fullName', 'authProvider', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'fullName', 'phone', 'email', 'authProvider', 'ordersCount', 'createdAt', 'updatedAt'])
-        && data.uid is string && data.uid == userId && data.uid.size() <= 128
-        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
-        && data.authProvider is string && data.authProvider in ['google', 'phone']
-        && isValidOptionalString(data, 'phone', 20)
-        && isValidOptionalString(data, 'email', 180)
-        && (!('ordersCount' in data) || (data.ordersCount is number && data.ordersCount >= 0 && data.ordersCount <= 10000))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidAdminRecord(data, adminUid) {
-      return data.keys().hasAll(['uid', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'label', 'phone', 'email', 'createdAt'])
-        && data.uid is string && data.uid == adminUid && data.uid.size() <= 128
-        && isValidOptionalString(data, 'label', 100)
-        && isValidOptionalString(data, 'phone', 20)
-        && isValidOptionalString(data, 'email', 180)
-        && data.createdAt is timestamp;
-    }
-
-    function isValidResearchOrder(data) {
-      return data.keys().hasAll([
-          'ownerId', 'studentName', 'packageType', 'priceEgp', 'originalPriceEgp',
-          'educationSystem', 'schoolName', 'educationalAdmin', 'paymentMethod',
-          'senderPhone', 'status', 'subjectsCount', 'primaryTitle', 'primarySubject',
-          'primaryLanguage', 'items', 'members', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'id', 'ownerId', 'studentName', 'studentContact', 'packageType', 'priceEgp',
-          'originalPriceEgp', 'educationSystem', 'schoolName', 'educationalAdmin',
-          'teacherName', 'groupName', 'startDate', 'dueDate', 'paymentMethod',
-          'senderPhone', 'receiptRef', 'status', 'hasGenerationAlert', 'customPdfUrl',
-          'subjectsCount', 'primaryTitle', 'primarySubject', 'primaryLanguage',
-          'items', 'members', 'adminNote', 'sourceOrderId', 'mainQuestion',
-          'createdAt', 'updatedAt'
-        ])
-        && isValidOptionalString(data, 'id', 128)
-        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
-        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120
-        && isValidOptionalString(data, 'studentContact', 180)
-        && data.packageType is string && data.packageType in ['single', 'bundle4', 'session2']
-        && data.priceEgp is number && data.priceEgp >= 1 && data.priceEgp <= 10000
-        && data.originalPriceEgp is number && data.originalPriceEgp >= data.priceEgp && data.originalPriceEgp <= 20000
-        && data.subjectsCount is number && (
-          (data.packageType == 'single' && data.subjectsCount == 1) ||
-          (data.packageType == 'bundle4' && data.subjectsCount == 4) ||
-          (data.packageType == 'session2' && data.subjectsCount == 1)
-        )
-        && data.educationSystem is string && data.educationSystem in ['governmental', 'languages', 'baccalaureate']
-        && data.schoolName is string && (
-          (data.packageType == 'session2' && data.schoolName.size() <= 160) ||
-          (data.schoolName.size() >= 2 && data.schoolName.size() <= 160)
-        )
-        && data.educationalAdmin is string && (
-          (data.packageType == 'session2' && data.educationalAdmin.size() <= 160) ||
-          (data.educationalAdmin.size() >= 2 && data.educationalAdmin.size() <= 160)
-        )
-        && isValidOptionalString(data, 'teacherName', 120)
-        && isValidOptionalString(data, 'groupName', 120)
-        && isValidOptionalString(data, 'startDate', 30)
-        && isValidOptionalString(data, 'dueDate', 30)
-        && isValidOptionalString(data, 'sourceOrderId', 128)
-        && isValidOptionalString(data, 'mainQuestion', 500)
-        && data.paymentMethod is string && data.paymentMethod in ['vodafone_cash', 'instapay']
-        && data.senderPhone is string && data.senderPhone.size() >= 10 && data.senderPhone.size() <= 20
-        && isValidOptionalString(data, 'receiptRef', 600)
-        && data.status is string && data.status in ['pending_review', 'preparing', 'completed', 'rejected']
-        && (!('hasGenerationAlert' in data) || data.hasGenerationAlert is bool)
-        && isValidOptionalString(data, 'customPdfUrl', 800)
-        && data.primaryTitle is string && data.primaryTitle.size() >= 2 && data.primaryTitle.size() <= 240
-        && data.primarySubject is string && data.primarySubject.size() >= 2 && data.primarySubject.size() <= 120
-        && isValidLanguage(data.primaryLanguage)
-        && data.items is list && data.items.size() >= 1 && data.items.size() <= 4 && data.items[0] is map
-        && data.members is list && (
-          (data.packageType == 'session2' && data.members.size() >= 1 && data.members.size() <= 5) ||
-          (data.members.size() >= 3 && data.members.size() <= 5)
-        ) && data.members[0] is map
-        && isValidOptionalString(data, 'adminNote', 500)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidAttachment(data, orderId) {
-      return data.keys().hasAll(['orderId', 'ownerId', 'kind', 'mimeType', 'dataUrl', 'createdAt'])
-        && data.keys().hasOnly(['orderId', 'ownerId', 'kind', 'mimeType', 'dataUrl', 'fileName', 'createdAt'])
-        && data.orderId is string && data.orderId == orderId && data.orderId.size() <= 128
-        && data.ownerId is string && data.ownerId.size() <= 128
-        && data.kind is string && data.kind in ['receipt_image', 'custom_pdf']
-        && data.mimeType is string && data.mimeType.size() <= 100
-        && data.dataUrl is string && data.dataUrl.size() > 0 && data.dataUrl.size() <= 850000
-        && isValidOptionalString(data, 'fileName', 160)
-        && data.createdAt is timestamp;
-    }
-
-    function isValidResearchSection(data, orderId) {
-      return data.keys().hasAll(['orderId', 'ownerId', 'subjectIndex', 'sectionIndex', 'title', 'content', 'language', 'wordCount', 'createdAt'])
-        && data.keys().hasOnly(['orderId', 'ownerId', 'subjectIndex', 'sectionIndex', 'title', 'content', 'language', 'wordCount', 'createdAt'])
-        && data.orderId is string && data.orderId == orderId && data.orderId.size() <= 128
-        && data.ownerId is string && data.ownerId.size() <= 128
-        && data.subjectIndex is number && data.subjectIndex >= 0 && data.subjectIndex <= 4
-        && data.sectionIndex is number && data.sectionIndex >= 0 && data.sectionIndex <= 40
-        && data.title is string && data.title.size() > 0 && data.title.size() <= 240
-        && data.content is string && data.content.size() > 0 && data.content.size() <= 60000
-        && isValidLanguage(data.language)
-        && data.wordCount is number && data.wordCount >= 0 && data.wordCount <= 15000
-        && data.createdAt is timestamp;
-    }
-
-    function isValidPaymentSettings(data) {
-      return data.keys().hasAll(['vodafoneCash', 'instapay', 'updatedAt'])
-        && data.keys().hasOnly(['vodafoneCash', 'instapay', 'updatedAt'])
-        && data.vodafoneCash is string && data.vodafoneCash.size() <= 30
-        && data.instapay is string && data.instapay.size() <= 100
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidPricingSettings(data) {
-      return data.keys().hasAll(['singlePrice', 'singleOldPrice', 'bundle4Price', 'bundle4OldPrice', 'updatedAt'])
-        && data.keys().hasOnly(['singlePrice', 'singleOldPrice', 'bundle4Price', 'bundle4OldPrice', 'updatedAt'])
-        && data.singlePrice is number && data.singlePrice >= 1 && data.singlePrice <= 10000
-        && data.singleOldPrice is number && data.singleOldPrice >= data.singlePrice && data.singleOldPrice <= 20000
-        && data.bundle4Price is number && data.bundle4Price >= 1 && data.bundle4Price <= 10000
-        && data.bundle4OldPrice is number && data.bundle4OldPrice >= data.bundle4Price && data.bundle4OldPrice <= 20000
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidAdminApiConfig(data) {
-      return data.keys().hasAll(['keyTier', 'updatedAt'])
-        && data.keys().hasOnly(['apiKey', 'keyTier', 'modelName', 'updatedAt'])
-        && isValidOptionalString(data, 'apiKey', 300)
-        && data.keyTier is string && data.keyTier in ['free', 'paid', 'server_default']
-        && isValidOptionalString(data, 'modelName', 100)
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidSystemAlert(data) {
-      return data.keys().hasAll(['orderId', 'subject', 'code', 'message', 'resolved', 'createdAt'])
-        && data.keys().hasOnly(['orderId', 'subject', 'code', 'message', 'resolved', 'createdAt'])
-        && data.orderId is string && data.orderId.size() <= 128
-        && data.subject is string && data.subject.size() <= 160
-        && data.code is string && data.code.size() <= 60
-        && data.message is string && data.message.size() <= 600
-        && data.resolved is bool
-        && data.createdAt is timestamp;
-    }
-
-    // ---------------------------------------------------------
-    // Collection Rules
-    // ---------------------------------------------------------
-
-    match /test/connection {
-      allow read, write: if false;
-    }
-
-    match /users/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin();
-      allow create: if isValidId(userId)
-        && isVerified()
-        && isOwner(userId)
-        && isValidUserProfile(incoming(), userId)
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isValidId(userId)
-        && isValidUserProfile(incoming(), userId)
-        && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isAdmin() ||
-          (isVerified() && isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'ordersCount', 'updatedAt']))
-        );
-      allow delete: if isValidId(userId) && isAdmin();
-    }
-
-    match /admins/{adminUid} {
-      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
-      allow list: if isAdmin();
-      allow create: if isValidId(adminUid)
-        && isAdmin()
-        && isValidAdminRecord(incoming(), adminUid)
-        && incoming().createdAt == request.time;
-      allow update: if isValidId(adminUid)
-        && isAdmin()
-        && isValidAdminRecord(incoming(), adminUid)
-        && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt;
-      allow delete: if isValidId(adminUid) && isAdmin();
-    }
-
-    match /orders/{orderId} {
-      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().ownerId == request.auth.uid));
-      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
-
-      allow create: if isValidId(orderId)
-        && isVerified()
-        && isValidResearchOrder(incoming())
-        && incoming().ownerId == request.auth.uid
-        && incoming().status == 'pending_review'
-        && (!('hasGenerationAlert' in incoming()) || incoming().hasGenerationAlert == false)
-        && !('customPdfUrl' in incoming())
-        && !('adminNote' in incoming())
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-
-      allow update: if isValidId(orderId)
-        && isValidResearchOrder(incoming())
-        && incoming().ownerId == existing().ownerId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'status', 'hasGenerationAlert', 'customPdfUrl', 'adminNote', 'receiptRef', 'updatedAt'
-          ])) ||
-          (isSignedIn()
-            && existing().ownerId == request.auth.uid
-            && existing().receiptRef == 'pending_upload'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['receiptRef', 'updatedAt']))
-        );
-
-      allow delete: if isValidId(orderId) && isAdmin();
-
-      match /attachments/{attachmentId} {
-        allow get: if isValidId(orderId) && isValidId(attachmentId) && (
-          isAdmin() ||
-          (isSignedIn() && get(/databases/$(database)/documents/orders/$(orderId)).data.ownerId == request.auth.uid)
-        );
-        allow list: if isAdmin() || (
-          isSignedIn() && get(/databases/$(database)/documents/orders/$(orderId)).data.ownerId == request.auth.uid
-        );
-        allow create: if isValidId(orderId) && isValidId(attachmentId)
-          && isValidAttachment(incoming(), orderId)
-          && incoming().createdAt == request.time
-          && (
-            isAdmin() ||
-            (isVerified()
-              && incoming().ownerId == request.auth.uid
-              && incoming().kind == 'receipt_image'
-              && get(/databases/$(database)/documents/orders/$(orderId)).data.ownerId == request.auth.uid)
-          );
-        allow update: if isValidId(orderId) && isValidId(attachmentId)
-          && isAdmin()
-          && isValidAttachment(incoming(), orderId)
-          && incoming().ownerId == existing().ownerId
-          && incoming().createdAt == existing().createdAt;
-        allow delete: if isValidId(orderId) && isValidId(attachmentId) && isAdmin();
+      // لو فيه orderId حقيقي نجيب بيانات البحث مباشرة من Firestore
+      let pulled: ExtractedData | null = null;
+      if (foundOrderId && foundOrderId !== 'VERIFIED') {
+        try {
+          const snap = await getDoc(doc(db, 'orders', foundOrderId));
+          if (snap.exists()) {
+            const d = snap.data();
+            pulled = {
+              researchTitle: d.primaryTitle || d.items?.[0]?.researchTitle || pdfFile.name.replace(/\.pdf$/i, ''),
+              mainQuestion: d.mainQuestion || d.items?.[0]?.mainQuestion || '',
+              subjectLabel: d.primarySubject || d.items?.[0]?.subjectLabel || 'مشروع بحثي',
+              language: (d.primaryLanguage || d.items?.[0]?.language || 'ar') as 'ar' | 'en',
+              schoolName: d.schoolName || '',
+              educationalAdmin: d.educationalAdmin || '',
+              teacherName: d.teacherName || '',
+              groupName: d.groupName || '',
+              members: Array.isArray(d.members) ? d.members : [],
+              isExternal: false,
+              priceEgp: 5,
+            };
+          }
+        } catch {
+          // لو الطلب مش مقروء لأي سبب هنكمل بالاسم والبيانات الأساسية
+        }
       }
 
-      match /research/{sectionId} {
-        allow get: if isValidId(orderId) && isValidId(sectionId) && (
-          isAdmin() || (
-            isSignedIn()
-            && get(/databases/$(database)/documents/orders/$(orderId)).data.ownerId == request.auth.uid
-            && get(/databases/$(database)/documents/orders/$(orderId)).data.status == 'completed'
-          )
-        );
-        allow list: if isAdmin() || (
-          isSignedIn()
-          && get(/databases/$(database)/documents/orders/$(orderId)).data.ownerId == request.auth.uid
-          && get(/databases/$(database)/documents/orders/$(orderId)).data.status == 'completed'
-        );
-        allow create: if isValidId(orderId) && isValidId(sectionId)
-          && isAdmin()
-          && isValidResearchSection(incoming(), orderId)
-          && incoming().createdAt == request.time;
-        allow update: if isValidId(orderId) && isValidId(sectionId)
-          && isAdmin()
-          && isValidResearchSection(incoming(), orderId)
-          && incoming().orderId == existing().orderId
-          && incoming().ownerId == existing().ownerId
-          && incoming().createdAt == existing().createdAt;
-        allow delete: if isValidId(orderId) && isValidId(sectionId) && isAdmin();
+      const finalData: ExtractedData = pulled || {
+        researchTitle: pdfFile.name.replace(/\.pdf$/i, ''),
+        subjectLabel: 'مشروع بحثي',
+        language: 'ar',
+        groupName: '',
+        mainQuestion: '',
+        members: [{ name: currentUser?.fullName || '', subQuestion: '' }],
+        isExternal,
+        priceEgp,
+      };
+
+      setVerifiedOrderId(isExternal ? 'EXTERNAL' : foundOrderId || 'VERIFIED');
+      setExtractedData(finalData);
+      setGroupName(finalData.groupName || '');
+      setMainQuestion(finalData.mainQuestion || '');
+      setMembers(
+        Array.isArray(finalData.members) && finalData.members.length > 0
+          ? finalData.members.slice(0, 5)
+          : [{ name: currentUser?.fullName || '', subQuestion: '' }]
+      );
+    } catch {
+      setErrorMsg('تعذر قراءة ملف PDF، يرجى التأكد من أن الملف سليم والمحاولة مرة أخرى.');
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const handleAddMember = () => {
+    if (members.length >= 5) return;
+    setMembers((prev) => [...prev, { name: '', subQuestion: '' }]);
+  };
+
+  const handleRemoveMember = (index: number) => {
+    if (members.length <= 1) return;
+    setMembers((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleMemberChange = (index: number, field: keyof MemberItem, value: string) => {
+    setMembers((prev) => prev.map((m, i) => (i === index ? { ...m, [field]: value } : m)));
+  };
+
+  const handleSubmitOrder = async () => {
+    const cleanPhone = senderPhone.replace(/\s+/g, '');
+    if (!EGYPT_PHONE_REGEX.test(cleanPhone)) {
+      setErrorMsg('يرجى إدخال رقم هاتف مصري صحيح يبدأ بـ 01.');
+      return;
+    }
+    if (!extractedData) {
+      setErrorMsg('يرجى تحليل ملف البحث أولاً.');
+      return;
+    }
+
+    const validMembers = members
+      .map((m) => ({
+        name: m.name.trim(),
+        subQuestion: m.subQuestion.trim(),
+      }))
+      .filter((m) => m.name.length > 0);
+
+    if (validMembers.length === 0) {
+      setErrorMsg('يرجى كتابة اسم طالب واحد على الأقل.');
+      return;
+    }
+
+    const uid = auth.currentUser?.uid || currentUser?.uid;
+    if (!uid) {
+      setErrorMsg('يرجى تسجيل الدخول أولاً.');
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      const orderId = makeSafeId('ord');
+      const primaryTitle = (extractedData.researchTitle || 'استمارة الجلسة الثانية').trim().slice(0, 240);
+      const primarySubject = (extractedData.subjectLabel || 'مشروع بحثي').trim().slice(0, 120);
+      const primaryLanguage = extractedData.language || 'ar';
+      const studentName = (currentUser?.fullName || validMembers[0].name || 'طالب').trim().slice(0, 120);
+      const finalMainQuestion = mainQuestion.trim().slice(0, 500);
+      const finalGroupName = groupName.trim().slice(0, 120);
+      const finalPrice = extractedData.isExternal ? 10 : 5;
+
+      const item: ResearchOrderItem = {
+        subjectId: 'session2',
+        subjectLabel: primarySubject,
+        language: primaryLanguage,
+        researchTitle: primaryTitle,
+        mainQuestion: finalMainQuestion,
+      };
+
+      const cleanedOrder: Record<string, unknown> = {
+        id: orderId,
+        ownerId: uid,
+        studentName,
+        packageType: 'session2',
+        priceEgp: finalPrice,
+        originalPriceEgp: finalPrice,
+        educationSystem: 'baccalaureate',
+        schoolName: (extractedData.schoolName || '').trim().slice(0, 160),
+        educationalAdmin: (extractedData.educationalAdmin || '').trim().slice(0, 160),
+        paymentMethod: 'vodafone_cash',
+        senderPhone: cleanPhone.slice(0, 20),
+        receiptRef: 'session2_no_receipt',
+        status: 'pending_review',
+        hasGenerationAlert: false,
+        subjectsCount: 1,
+        primaryTitle,
+        primarySubject,
+        primaryLanguage,
+        items: [item],
+        members: validMembers.slice(0, 5),
+        sourceOrderId: verifiedOrderId || 'EXTERNAL',
+        mainQuestion: finalMainQuestion,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      if (extractedData.teacherName) {
+        cleanedOrder.teacherName = extractedData.teacherName.trim().slice(0, 120);
       }
-    }
+      if (finalGroupName) {
+        cleanedOrder.groupName = finalGroupName;
+      }
 
-    match /settings/payment {
-      allow get: if true;
-      allow list: if false;
-      allow create, update: if isAdmin()
-        && isValidPaymentSettings(incoming())
-        && incoming().updatedAt == request.time;
-      allow delete: if false;
-    }
+      await setDoc(doc(db, 'orders', orderId), cleanedOrder);
 
-    match /settings/pricing {
-      allow get: if true;
-      allow list: if false;
-      allow create, update: if isAdmin()
-        && isValidPricingSettings(incoming())
-        && incoming().updatedAt == request.time;
-      allow delete: if false;
+      setActiveOrderId(orderId);
+      setOrderStatus('pending_review');
+      try {
+        localStorage.setItem(STORAGE_KEY, orderId);
+      } catch {
+        // ignore storage errors
+      }
+    } catch (err: any) {
+      const code = err?.code || '';
+      const msg = err?.message || '';
+      setErrorMsg(`خطأ أثناء تسجيل الطلب (${code || 'UNKNOWN'}): ${msg || 'يرجى المحاولة مرة أخرى.'}`);
+    } finally {
+      setSubmitting(false);
     }
+  };
 
-    match /admin_config/api {
-      allow get: if isAdmin();
-      allow list: if false;
-      allow create, update: if isAdmin()
-        && isValidAdminApiConfig(incoming())
-        && incoming().updatedAt == request.time;
-      allow delete: if isAdmin();
-    }
+  const handleDownloadSession2 = async () => {
+    if (!savedOrderData || orderStatus !== 'completed') return;
+    setDownloading(true);
+    setErrorMsg('');
+    try {
+      const orderPayload: ResearchOrder = {
+        id: savedOrderData.id,
+        primaryTitle: savedOrderData.primaryTitle || '',
+        primarySubject: savedOrderData.primarySubject || '',
+        primaryLanguage: savedOrderData.primaryLanguage || 'ar',
+        schoolName: savedOrderData.schoolName || '',
+        educationalAdmin: savedOrderData.educationalAdmin || '',
+        teacherName: savedOrderData.teacherName || '',
+        groupName: savedOrderData.groupName || '',
+        members: savedOrderData.members || [],
+      } as ResearchOrder;
 
-    match /system_alerts/{alertId} {
-      allow get: if isValidId(alertId) && isAdmin();
-      allow list: if isAdmin();
-      allow create: if isValidId(alertId)
-        && isAdmin()
-        && isValidSystemAlert(incoming())
-        && incoming().createdAt == request.time;
-      allow update: if isValidId(alertId)
-        && isAdmin()
-        && isValidSystemAlert(incoming())
-        && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['resolved']);
-      allow delete: if isValidId(alertId) && isAdmin();
+      const itemPayload: ResearchOrderItem = {
+        subjectId: 'session2',
+        subjectLabel: savedOrderData.primarySubject || '',
+        language: savedOrderData.primaryLanguage || 'ar',
+        researchTitle: savedOrderData.primaryTitle || '',
+        mainQuestion: savedOrderData.mainQuestion || '',
+      };
+
+      await generateAndDownloadSession2Pdf(orderPayload, itemPayload, (cur, total, label) => {
+        setDownloadProgress(`${label} (${cur}/${total})`);
+      });
+    } catch {
+      setErrorMsg('تعذر تجهيز ملف PDF حالياً، يرجى المحاولة مرة أخرى.');
+    } finally {
+      setDownloading(false);
+      setDownloadProgress('');
     }
-  }
+  };
+
+  const handleResetNewOrder = () => {
+    setActiveOrderId(null);
+    setOrderStatus(null);
+    setSavedOrderData(null);
+    setPdfFile(null);
+    setExtractedData(null);
+    setVerifiedOrderId(null);
+    setGroupName('');
+    setMainQuestion('');
+    setMembers([]);
+    setErrorMsg('');
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  };
+
+  const totalPagesPreview = 1 + Math.max(1, members.length) * 3;
+  const activePrice = extractedData?.isExternal ? 10 : 5;
+  const savedPrice = savedOrderData?.priceEgp || 5;
+
+  return (
+    <div dir="rtl" className="min-h-[calc(100vh-140px)] bg-[#0B0F17] text-[#F1F5F9] py-10 px-4">
+      <div className="max-w-2xl mx-auto bg-[#111726] rounded-2xl shadow-xl border border-white/[0.08] p-6 md:p-8">
+        <div className="text-center mb-6">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#2DD4BF]/10 border border-[#2DD4BF]/30 text-[#2DD4BF] text-xs font-bold mb-3">
+            <FileText className="w-3.5 h-3.5" />
+            البكالوريا المصرية — الجلسة الثانية
+          </span>
+          <h1 className="text-2xl font-bold text-white">استمارة الجلسة الثانية</h1>
+          <p className="text-sm text-[#94A3B8] mt-2 leading-relaxed">
+            ارفع ملف PDF الخاص ببحثك، وسنقوم بتجهيز استمارة الجلسة الثانية (الجماعي + الفردي لكل طالب) تلقائياً.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs font-bold">
+            <span className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
+              بحث من منصة اكتبلي: 5 جنيه
+            </span>
+            <span className="px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300">
+              ملف PDF خارجي (ليس من المنصة): 10 جنيه
+            </span>
+          </div>
+        </div>
+
+        {errorMsg && (
+          <div className="mb-5 p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm flex items-start gap-2">
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-red-400" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {/* الحالة 1: يوجد طلب مسجل بالفعل (مقفول أو مفتوح) */}
+        {activeOrderId && (
+          <div className="space-y-4">
+            {orderStatus === 'completed' ? (
+              <div className="p-5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-center space-y-3">
+                <Unlock className="w-10 h-10 text-emerald-400 mx-auto" />
+                <h2 className="text-lg font-bold text-emerald-300">تم تأكيد الدفع وفتح استمارة الجلسة الثانية!</h2>
+                <p className="text-sm text-[#CBD5E1]">
+                  يمكنك الآن تحميل ملف PDF الجلسة الثانية (ورقة العمل الجماعي + 3 ورقات فردية لكل طالب) بالخط العربي الأزرق.
+                </p>
+                <button
+                  onClick={handleDownloadSession2}
+                  disabled={downloading}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#2DD4BF] hover:bg-[#14B8A6] text-[#0B0F17] font-bold text-sm transition disabled:opacity-60 cursor-pointer"
+                >
+                  {downloading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      {downloadProgress || 'جاري تجهيز الملف...'}
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4" />
+                      تحميل استمارة الجلسة الثانية PDF
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : (
+              <div className="p-5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-center space-y-3">
+                <Lock className="w-10 h-10 text-amber-400 mx-auto" />
+                <h2 className="text-lg font-bold text-amber-300">الاستمارة جاهزة — مقفولة 🔒</h2>
+                <p className="text-sm text-[#CBD5E1] leading-relaxed">
+                  لن يتم تحميل استمارة الجلسة الثانية إلا بعد تحويل مبلغ{' '}
+                  <strong className="text-white">{savedPrice} جنيه</strong> وتأكيده من الإدارة.
+                </p>
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0B0F17] border border-amber-500/30 text-xs font-semibold text-amber-300">
+                  <Clock className="w-4 h-4 animate-pulse" />
+                  جاري مراجعة طلبك من الإدارة... (رقم الطلب: {activeOrderId.slice(0, 8)})
+                </div>
+                <p className="text-xs font-medium text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+                  تنويه: يتم تنفيذ وتجهيز البحث خلال مدة تتراوح من <strong className="text-white">ساعة إلى 24 ساعة</strong> بعد تأكيد التحويل.
+                </p>
+              </div>
+            )}
+
+            <button
+              onClick={handleResetNewOrder}
+              className="w-full py-2.5 rounded-xl border border-white/[0.12] text-[#CBD5E1] text-sm font-semibold hover:bg-white/[0.05] transition cursor-pointer"
+            >
+              إنشاء طلب جلسة ثانية لبحث آخر
+            </button>
+          </div>
+        )}
+
+        {/* الحالة 2: رفع PDF وتحليله */}
+        {!activeOrderId && !extractedData && (
+          <div className="space-y-4">
+            <label className="block border-2 border-dashed border-white/[0.15] hover:border-[#2DD4BF] rounded-xl p-8 text-center cursor-pointer transition bg-[#0B0F17]/60">
+              <FileUp className="w-9 h-9 text-[#2DD4BF] mx-auto mb-2" />
+              <div className="text-sm font-bold text-white">
+                {pdfFile ? pdfFile.name : 'اضغط لاختيار ملف PDF الخاص ببحثك'}
+              </div>
+              <div className="text-xs text-[#94A3B8] mt-1">
+                بحث من منصتنا: 5 جنيه • أي ملف PDF خارجي: 10 جنيه
+              </div>
+              <input
+                type="file"
+                accept="application/pdf"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+            </label>
+
+            <button
+              onClick={handleAnalyzePdf}
+              disabled={!pdfFile || analyzing}
+              className="w-full py-3 rounded-xl bg-[#2DD4BF] hover:bg-[#14B8A6] text-[#0B0F17] font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
+            >
+              {analyzing ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  جاري فحص الملف وتحديد السعر...
+                </>
+              ) : (
+                'فحص الملف وتجهيز الجلسة الثانية'
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* الحالة 3: تم الفحص — استكمال بيانات المجموعة والطلاب + إدخال رقم التحويل */}
+        {!activeOrderId && extractedData && (
+          <div className="space-y-5">
+            <div
+              className={`p-4 rounded-xl border flex items-start gap-2.5 ${
+                extractedData.isExternal
+                  ? 'bg-amber-500/10 border-amber-500/30'
+                  : 'bg-emerald-500/10 border-emerald-500/30'
+              }`}
+            >
+              <CheckCircle2
+                className={`w-5 h-5 shrink-0 mt-0.5 ${
+                  extractedData.isExternal ? 'text-amber-400' : 'text-emerald-400'
+                }`}
+              />
+              <div
+                className={`text-sm ${
+                  extractedData.isExternal ? 'text-amber-200' : 'text-emerald-200'
+                }`}
+              >
+                <div className="font-bold">
+                  {extractedData.isExternal
+                    ? 'ملف PDF خارجي (غير صادر من منصة اكتبلي) — التكلفة: 10 جنيه'
+                    : 'تم التحقق: بحث صادر من منصة اكتبلي — التكلفة: 5 جنيه'}
+                </div>
+                <div
+                  className={`text-xs mt-1 ${
+                    extractedData.isExternal ? 'text-amber-300/90' : 'text-emerald-300/90'
+                  }`}
+                >
+                  العنوان: {extractedData.researchTitle || '—'} | سيصدر الملف بـ{' '}
+                  <strong className="text-white">{totalPagesPreview} صفحة</strong> (1 جماعي + {members.length} × 3 فردي)
+                </div>
+              </div>
+            </div>
+
+            {/* بيانات المجموعة والأسئلة */}
+            <div className="p-4 rounded-xl bg-[#0B0F17]/70 border border-white/[0.08] space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-bold text-white">
+                  <Users className="w-4 h-4 text-[#2DD4BF]" />
+                  بيانات المجموعة وأعضاء الفريق ({members.length}/5)
+                </div>
+                {members.length < 5 && (
+                  <button
+                    type="button"
+                    onClick={handleAddMember}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2DD4BF]/15 hover:bg-[#2DD4BF]/25 text-[#2DD4BF] text-xs font-bold transition cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    إضافة طالب
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-[#94A3B8] mb-1">اسم المجموعة</label>
+                  <input
+                    type="text"
+                    value={groupName}
+                    onChange={(e) => setGroupName(e.target.value)}
+                    placeholder="مثال: مجموعة النجاح"
+                    className="w-full px-3 py-2 rounded-xl bg-[#111726] border border-white/[0.12] text-white placeholder-[#64748B] text-xs focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-[#94A3B8] mb-1">السؤال البحثي الرئيسي</label>
+                  <input
+                    type="text"
+                    value={mainQuestion}
+                    onChange={(e) => setMainQuestion(e.target.value)}
+                    placeholder="اكتب السؤال الرئيسي للبحث"
+                    className="w-full px-3 py-2 rounded-xl bg-[#111726] border border-white/[0.12] text-white placeholder-[#64748B] text-xs focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {members.map((member, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-xl bg-[#111726]/90 border border-white/[0.08] space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#2DD4BF]">
+                        الطالب رقم {idx + 1} (3 صفحات فردية)
+                      </span>
+                      {members.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveMember(idx)}
+                          className="text-red-400 hover:text-red-300 transition cursor-pointer"
+                          title="حذف الطالب"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={member.name}
+                        onChange={(e) => handleMemberChange(idx, 'name', e.target.value)}
+                        placeholder={`اسم الطالب ${idx + 1}`}
+                        className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-white/[0.1] text-white placeholder-[#64748B] text-xs focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]"
+                      />
+                      <input
+                        type="text"
+                        value={member.subQuestion}
+                        onChange={(e) => handleMemberChange(idx, 'subQuestion', e.target.value)}
+                        placeholder="السؤال الفرعي المسؤول عنه"
+                        className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-white/[0.1] text-white placeholder-[#64748B] text-xs focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#0B0F17]/70 border border-white/[0.08] space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-white">
+                <Lock className="w-4 h-4 text-amber-400" />
+                لن يتم تحميل الاستمارة إلا بعد تأكيد التحويل ({activePrice} جنيه)
+              </div>
+              <p className="text-xs text-[#94A3B8]">
+                بعد تحويل <strong className="text-white">{activePrice} جنيه</strong>، أدخل{' '}
+                <strong className="text-white">رقم الهاتف اللي حوّلت منه فقط</strong> ثم اضغط إرسال، وستتم مراجعة طلبك وتفعيل التحميل فوراً.
+              </p>
+
+              <div className="relative">
+                <Phone className="w-4 h-4 text-[#64748B] absolute right-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="tel"
+                  value={senderPhone}
+                  onChange={(e) => setSenderPhone(e.target.value)}
+                  placeholder="01XXXXXXXXX"
+                  className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-[#111726] border border-white/[0.12] text-white placeholder-[#64748B] text-sm focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]"
+                />
+              </div>
+
+              <p className="text-xs text-[#2DD4BF] bg-[#2DD4BF]/10 border border-[#2DD4BF]/20 rounded-lg px-3 py-2">
+                تنويه: عند إرسال الطلب، يتم تجهيز البحث خلال مدة تتراوح من <strong className="text-white">ساعة إلى 24 ساعة</strong>.
+              </p>
+
+              <button
+                onClick={handleSubmitOrder}
+                disabled={submitting}
+                className="w-full py-3 rounded-xl bg-[#2DD4BF] hover:bg-[#14B8A6] text-[#0B0F17] font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    جاري إرسال الطلب...
+                  </>
+                ) : (
+                  `إرسال رقم التحويل وطلب فتح الجلسة الثانية (${activePrice} جنيه)`
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }

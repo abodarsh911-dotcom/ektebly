@@ -288,6 +288,9 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
                   <Clock className="w-4 h-4 animate-pulse" />
                   جاري مراجعة طلبك من الإدارة... (رقم الطلب: {activeOrderId.slice(0, 8)})
                 </div>
+                <p className="text-xs font-medium text-amber-900 bg-amber-100/70 border border-amber-200 rounded-lg px-3 py-2">
+                  تنويه: يتم تنفيذ وتجهيز البحث خلال مدة تتراوح من <strong>ساعة إلى 24 ساعة</strong> بعد تأكيد التحويل.
+                </p>
               </div>
             )}
 
@@ -368,6 +371,10 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
                   className="w-full pr-9 pl-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
+
+              <p className="text-xs text-slate-600 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
+                تنويه: عند إرسال الطلب، يتم تجهيز البحث خلال مدة تتراوح من <strong>ساعة إلى 24 ساعة</strong>.
+              </p>
 
               <button
                 onClick={handleSubmitOrder}

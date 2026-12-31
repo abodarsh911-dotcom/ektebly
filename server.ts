@@ -568,7 +568,7 @@ function getSectionBlueprints(
 }
 
 const app = express();
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '25mb' }));
 
 // Basic security headers (avoid X-Frame-Options because AI Studio uses iframe preview)
 app.use((_req, res, next) => {
@@ -1156,6 +1156,121 @@ app.post('/api/research/generate-section', async (req: Request, res: Response) =
       ok: false,
       alertCode: classified.code,
       alertMessage: classified.adminMessage,
+    });
+  }
+});
+
+app.post('/api/research/analyze-pdf-session2', async (req: Request, res: Response) => {
+  try {
+    const pdfBase64 = typeof req.body?.pdfBase64 === 'string' ? req.body.pdfBase64 : '';
+    const overrideApiKey = sanitizeText(req.body?.overrideApiKey, 300);
+
+    if (!pdfBase64 || pdfBase64.length < 100) {
+      res.status(400).json({ ok: false, error: 'يرجى رفع ملف PDF صالح.' });
+      return;
+    }
+
+    const cleanBase64 = pdfBase64.includes(',') ? pdfBase64.split(',')[1] : pdfBase64;
+    const pdfBuffer = Buffer.from(cleanBase64, 'base64');
+
+    // 1. Verify secret fingerprint embedded by Ektebly PDF generator
+    const rawLatin1 = pdfBuffer.toString('latin1');
+    const markerMatch = rawLatin1.match(/EKTEBLY_VERIFIED_ORDER:([a-zA-Z0-9_-]+)/);
+    const verifiedOrderId = markerMatch ? markerMatch[1] : null;
+
+    if (!verifiedOrderId && !rawLatin1.includes('Ektebly-PDF-Engine-v2')) {
+      res.status(403).json({
+        ok: false,
+        error: 'هذا الملف غير صادر من منصتنا. يرجى رفع ملف PDF الخاص بالبحث الذي تم إعداده من خلال موقعنا فقط.',
+      });
+      return;
+    }
+
+    // 2. Extract structured Session 2 fields via gemini-3.5-flash-lite
+    const attempts = buildModelAttempts(overrideApiKey, DEFAULT_TEXT_MODEL);
+    if (attempts.length === 0) {
+      res.status(503).json({
+        ok: false,
+        error: 'لا يوجد مفتاح API متاح حالياً لتحليل الملف.',
+      });
+      return;
+    }
+
+    const prompt = [
+      'Extract the research project details from this PDF document strictly as a JSON object.',
+      'Return ONLY valid JSON with these exact keys:',
+      '{',
+      '  "researchTitle": "string",',
+      '  "mainQuestion": "string",',
+      '  "subjectLabel": "string",',
+      '  "language": "ar" or "en",',
+      '  "schoolName": "string",',
+      '  "educationalAdmin": "string",',
+      '  "teacherName": "string",',
+      '  "groupName": "string",',
+      '  "members": [{ "name": "string", "subQuestion": "string" }],',
+      '  "sources": [{ "title": "string", "url": "string" }]',
+      '}',
+    ].join('\n');
+
+    let rawText = '{}';
+    let lastErr: unknown = null;
+
+    for (const attempt of attempts) {
+      const ai = createGenAIClient(attempt.apiKey);
+      if (!ai) continue;
+      try {
+        const response = await ai.models.generateContent({
+          model: attempt.model,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                {
+                  inlineData: {
+                    mimeType: 'application/pdf',
+                    data: cleanBase64,
+                  },
+                },
+              ],
+            },
+          ],
+          config: {
+            responseMimeType: 'application/json',
+          },
+        });
+        rawText = (response.text || '{}').trim();
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (isRetryableModelError(err)) continue;
+        throw err;
+      }
+    }
+
+    if (lastErr) {
+      throw lastErr;
+    }
+
+    let extracted: Record<string, unknown> = {};
+    try {
+      extracted = JSON.parse(rawText);
+    } catch {
+      extracted = {};
+    }
+
+    res.json({
+      ok: true,
+      verifiedOrderId: verifiedOrderId || 'VERIFIED',
+      data: extracted,
+    });
+  } catch (err) {
+    const classified = classifyGeminiError(err);
+    res.status(502).json({
+      ok: false,
+      error: classified.adminMessage,
     });
   }
 });

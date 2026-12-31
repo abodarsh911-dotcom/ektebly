@@ -195,8 +195,10 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
       } catch {
         // ignore storage errors
       }
-    } catch {
-      setErrorMsg('حدث خطأ أثناء تسجيل الطلب، يرجى المحاولة مرة أخرى.');
+    } catch (err: any) {
+      const code = err?.code || '';
+      const msg = err?.message || '';
+      setErrorMsg(`خطأ أثناء تسجيل الطلب (${code || 'UNKNOWN'}): ${msg || 'يرجى المحاولة مرة أخرى.'}`);
     } finally {
       setSubmitting(false);
     }

@@ -113,15 +113,36 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pdfBase64 }),
       });
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        setErrorMsg(json.error || 'هذا الملف غير صالح أو غير صادر من منصتنا.');
+
+      const rawText = await res.text();
+      let json: any = null;
+      try {
+        json = JSON.parse(rawText);
+      } catch {
+        // السيرفر رجع HTML أو خطأ غير JSON (مثل 404 أو 413 Payload Too Large)
+        if (res.status === 413) {
+          setErrorMsg('حجم ملف PDF أكبر من الحد المسموح به على الخادم.');
+        } else if (res.status === 404) {
+          setErrorMsg('مسار السيرفر غير متاح حالياً (404). تأكد من إعادة رفع server.ts وتشغيله.');
+        } else {
+          setErrorMsg(`حدث خطأ من الخادم (كود ${res.status}). يرجى المحاولة مرة أخرى.`);
+        }
+        return;
+      }
+
+      if (!res.ok || !json?.ok) {
+        setErrorMsg(json?.error || `هذا الملف غير صالح أو غير صادر من منصتنا (كود ${res.status}).`);
         return;
       }
       setVerifiedOrderId(json.verifiedOrderId);
       setExtractedData(json.data || {});
-    } catch {
-      setErrorMsg('تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      setErrorMsg(
+        msg
+          ? `تعذر الاتصال بالخادم (${msg}). تأكد من أن السيرفر يعمل وتم تحديث server.ts.`
+          : 'تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.'
+      );
     } finally {
       setAnalyzing(false);
     }
@@ -157,9 +178,10 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
         teacherName: extractedData.teacherName || '',
         groupName: extractedData.groupName || '',
         mainQuestion: extractedData.mainQuestion || '',
-        members: Array.isArray(extractedData.members) && extractedData.members.length > 0
-          ? extractedData.members
-          : [{ name: 'طالب 1', subQuestion: '' }],
+        members:
+          Array.isArray(extractedData.members) && extractedData.members.length > 0
+            ? extractedData.members
+            : [{ name: 'طالب 1', subQuestion: '' }],
         createdAt: serverTimestamp(),
       });
 
@@ -229,22 +251,22 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
   };
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-50 py-10 px-4">
-      <div className="max-w-2xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-6 md:p-8">
+    <div dir="rtl" className="min-h-[calc(100vh-140px)] bg-[#0B0F17] text-[#F1F5F9] py-10 px-4">
+      <div className="max-w-2xl mx-auto bg-[#111726] rounded-2xl shadow-xl border border-white/[0.08] p-6 md:p-8">
         <div className="text-center mb-6">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold mb-3">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#2DD4BF]/10 border border-[#2DD4BF]/30 text-[#2DD4BF] text-xs font-bold mb-3">
             <FileText className="w-3.5 h-3.5" />
             البكالوريا المصرية — الجلسة الثانية
           </span>
-          <h1 className="text-2xl font-bold text-slate-900">استمارة الجلسة الثانية (5 جنيه)</h1>
-          <p className="text-sm text-slate-600 mt-2">
+          <h1 className="text-2xl font-bold text-white">استمارة الجلسة الثانية (5 جنيه)</h1>
+          <p className="text-sm text-[#94A3B8] mt-2 leading-relaxed">
             ارفع ملف PDF الخاص ببحثك الصادر من منصتنا فقط، وسنقوم بتجهيز استمارة الجلسة الثانية (الجماعي + الفردي لكل طالب) تلقائياً.
           </p>
         </div>
 
         {errorMsg && (
-          <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2">
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+          <div className="mb-5 p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm flex items-start gap-2">
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-red-400" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -253,16 +275,16 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
         {activeOrderId && (
           <div className="space-y-4">
             {orderStatus === 'completed' ? (
-              <div className="p-5 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-3">
-                <Unlock className="w-10 h-10 text-emerald-600 mx-auto" />
-                <h2 className="text-lg font-bold text-emerald-900">تم تأكيد الدفع وفتح استمارة الجلسة الثانية!</h2>
-                <p className="text-sm text-emerald-700">
+              <div className="p-5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-center space-y-3">
+                <Unlock className="w-10 h-10 text-emerald-400 mx-auto" />
+                <h2 className="text-lg font-bold text-emerald-300">تم تأكيد الدفع وفتح استمارة الجلسة الثانية!</h2>
+                <p className="text-sm text-[#CBD5E1]">
                   يمكنك الآن تحميل ملف PDF الجلسة الثانية (ورقة العمل الجماعي + 3 ورقات فردية لكل طالب) بالخط العربي الأزرق.
                 </p>
                 <button
                   onClick={handleDownloadSession2}
                   disabled={downloading}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#2DD4BF] hover:bg-[#14B8A6] text-[#0B0F17] font-bold text-sm transition disabled:opacity-60 cursor-pointer"
                 >
                   {downloading ? (
                     <>
@@ -278,25 +300,25 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
                 </button>
               </div>
             ) : (
-              <div className="p-5 rounded-xl bg-amber-50 border border-amber-200 text-center space-y-3">
-                <Lock className="w-10 h-10 text-amber-600 mx-auto" />
-                <h2 className="text-lg font-bold text-amber-900">الاستمارة جاهزة — مقفولة 🔒</h2>
-                <p className="text-sm text-amber-800 leading-relaxed">
-                  لن يتم تحميل استمارة الجلسة الثانية إلا بعد تحويل مبلغ <strong>5 جنيه</strong> وتأكيده من الإدارة.
+              <div className="p-5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-center space-y-3">
+                <Lock className="w-10 h-10 text-amber-400 mx-auto" />
+                <h2 className="text-lg font-bold text-amber-300">الاستمارة جاهزة — مقفولة 🔒</h2>
+                <p className="text-sm text-[#CBD5E1] leading-relaxed">
+                  لن يتم تحميل استمارة الجلسة الثانية إلا بعد تحويل مبلغ <strong className="text-white">5 جنيه</strong> وتأكيده من الإدارة.
                 </p>
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-amber-200 text-xs font-semibold text-amber-700">
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0B0F17] border border-amber-500/30 text-xs font-semibold text-amber-300">
                   <Clock className="w-4 h-4 animate-pulse" />
                   جاري مراجعة طلبك من الإدارة... (رقم الطلب: {activeOrderId.slice(0, 8)})
                 </div>
-                <p className="text-xs font-medium text-amber-900 bg-amber-100/70 border border-amber-200 rounded-lg px-3 py-2">
-                  تنويه: يتم تنفيذ وتجهيز البحث خلال مدة تتراوح من <strong>ساعة إلى 24 ساعة</strong> بعد تأكيد التحويل.
+                <p className="text-xs font-medium text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+                  تنويه: يتم تنفيذ وتجهيز البحث خلال مدة تتراوح من <strong className="text-white">ساعة إلى 24 ساعة</strong> بعد تأكيد التحويل.
                 </p>
               </div>
             )}
 
             <button
               onClick={handleResetNewOrder}
-              className="w-full py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition"
+              className="w-full py-2.5 rounded-xl border border-white/[0.12] text-[#CBD5E1] text-sm font-semibold hover:bg-white/[0.05] transition cursor-pointer"
             >
               إنشاء طلب جلسة ثانية لبحث آخر
             </button>
@@ -306,12 +328,12 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
         {/* الحالة 2: رفع PDF وتحليله */}
         {!activeOrderId && !extractedData && (
           <div className="space-y-4">
-            <label className="block border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-xl p-8 text-center cursor-pointer transition bg-slate-50/60">
-              <FileUp className="w-9 h-9 text-blue-600 mx-auto mb-2" />
-              <div className="text-sm font-bold text-slate-800">
+            <label className="block border-2 border-dashed border-white/[0.15] hover:border-[#2DD4BF] rounded-xl p-8 text-center cursor-pointer transition bg-[#0B0F17]/60">
+              <FileUp className="w-9 h-9 text-[#2DD4BF] mx-auto mb-2" />
+              <div className="text-sm font-bold text-white">
                 {pdfFile ? pdfFile.name : 'اضغط لاختيار ملف PDF الخاص ببحثك'}
               </div>
-              <div className="text-xs text-slate-500 mt-1">
+              <div className="text-xs text-[#94A3B8] mt-1">
                 يُقبل فقط البحث الذي تم إعداده من خلال منصتنا
               </div>
               <input
@@ -325,7 +347,7 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
             <button
               onClick={handleAnalyzePdf}
               disabled={!pdfFile || analyzing}
-              className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-[#2DD4BF] hover:bg-[#14B8A6] text-[#0B0F17] font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
             >
               {analyzing ? (
                 <>
@@ -342,44 +364,44 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
         {/* الحالة 3: تم التحقق — إدخال رقم الهاتف فقط لإرسال الطلب */}
         {!activeOrderId && extractedData && (
           <div className="space-y-5">
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2.5">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-              <div className="text-sm text-emerald-900">
+            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-2.5">
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+              <div className="text-sm text-emerald-200">
                 <div className="font-bold">تم التحقق من البحث بنجاح!</div>
-                <div className="text-xs text-emerald-700 mt-1">
+                <div className="text-xs text-emerald-300/90 mt-1">
                   العنوان: {extractedData.researchTitle || '—'} | عدد الطلاب: {extractedData.members?.length || 0}
                 </div>
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                <Lock className="w-4 h-4 text-amber-600" />
+            <div className="p-4 rounded-xl bg-[#0B0F17]/70 border border-white/[0.08] space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-white">
+                <Lock className="w-4 h-4 text-amber-400" />
                 لن يتم تحميل الاستمارة إلا بعد تأكيد التحويل (5 جنيه)
               </div>
-              <p className="text-xs text-slate-600">
-                بعد تحويل 5 جنيه، أدخل <strong>رقم الهاتف اللي حوّلت منه فقط</strong> ثم اضغط إرسال، وستتم مراجعة طلبك وتفعيل التحميل فوراً.
+              <p className="text-xs text-[#94A3B8]">
+                بعد تحويل 5 جنيه، أدخل <strong className="text-white">رقم الهاتف اللي حوّلت منه فقط</strong> ثم اضغط إرسال، وستتم مراجعة طلبك وتفعيل التحميل فوراً.
               </p>
 
               <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                <Phone className="w-4 h-4 text-[#64748B] absolute right-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="tel"
                   value={senderPhone}
                   onChange={(e) => setSenderPhone(e.target.value)}
                   placeholder="01XXXXXXXXX"
-                  className="w-full pr-9 pl-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-[#111726] border border-white/[0.12] text-white placeholder-[#64748B] text-sm focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]"
                 />
               </div>
 
-              <p className="text-xs text-slate-600 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
-                تنويه: عند إرسال الطلب، يتم تجهيز البحث خلال مدة تتراوح من <strong>ساعة إلى 24 ساعة</strong>.
+              <p className="text-xs text-[#2DD4BF] bg-[#2DD4BF]/10 border border-[#2DD4BF]/20 rounded-lg px-3 py-2">
+                تنويه: عند إرسال الطلب، يتم تجهيز البحث خلال مدة تتراوح من <strong className="text-white">ساعة إلى 24 ساعة</strong>.
               </p>
 
               <button
                 onClick={handleSubmitOrder}
                 disabled={submitting}
-                className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-50"
+                className="w-full py-3 rounded-xl bg-[#2DD4BF] hover:bg-[#14B8A6] text-[#0B0F17] font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
               >
                 {submitting ? (
                   <>

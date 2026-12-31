@@ -41,27 +41,20 @@ function arExact(pattern: string, replacement: string): FixRule {
 
 // -----------------------------------------------------------------------------
 // Text Hygiene, Spellcheck & Artifact Sanitizer
-// Removes stray badges/junk tokens, duplicate prefixes, repeated sentences, & common Arabic typos
 // -----------------------------------------------------------------------------
 const COMMON_ARABIC_FIXES: FixRule[] = [
-  // Stray broken tags / gibberish artifacts (never strip legitimate English words like "small"/"smaller")
   [/small[\u0600-\u06FF]+/gi, ''],
   [/\bsmall\.[a-zA-Z0-9._-]+/gi, ''],
   [/\bsimall[a-zA-Z0-9._\u0600-\u06FF-]*/gi, ''],
   [/\banimall[a-zA-Z0-9._\u0600-\u06FF-]*/gi, ''],
   [/<!--[\s\S]*?-->/g, ''],
-  // Corrupted Arabic badge/token glitches seen above headings & paragraphs
   [/الله\s+التحمل(?:\s+الرقم)?(?:\s*animall)?/gi, ''],
   [/ال\s+التسجيل\s+الرقم\s+ف(?:\s|$)/g, ' '],
   arExact('التحمل\\s+القما|التال\\.قال|الحلقة\\s+المت|المتمة|التحمل\\s+الرقم|animall', ''),
-
-  // Duplicate heading prefixes seen in raw outputs (e.g., "أولاً: أولاً:", "أ- أ-")
   [/^(أولاً|ثانياً|ثالثاً|رابعاً|خامساً|سادساً)\s*:\s*\1\s*:/gm, '$1:'],
   [/^([أبجدهو])\s*[-–]\s*\1\s*[-–]\s*/gm, '$1- '],
   [/^(\d+)\s*[-.)]\s*\1\s*[-.)]\s*/gm, '$1- '],
   [/(^|\s)(أولاً|ثانياً|ثالثاً|رابعاً|خامساً|سادساً)\s*:\s*\2\s*:/g, '$1$2:'],
-
-  // Egyptian colloquial -> simple, clear Modern Standard Arabic
   arExact('هيتسببوا', 'سيتسببون'),
   arExact('مبقاش', 'لم يعد'),
   arExact('بقه', 'أصبح'),
@@ -74,13 +67,10 @@ const COMMON_ARABIC_FIXES: FixRule[] = [
   arExact('دلوقتي', 'حالياً'),
   arExact('برضو', 'أيضاً'),
   arExact('أوي', 'جداً'),
-
-  // Common Arabic spelling & typo fixes (Arabic-safe boundaries)
   [/سبب\s+اختبار/g, 'سبب اختيار'],
   [new RegExp(`${AR_PRE}اختبار\\s+(السؤال|الموضوع|الأدوات|المجموعة|العنوان|المادة|المشروع|المراجع|المصادر)${AR_POST}`, 'g'), (_m, pre, target) => `${pre}اختيار ${target}`],
   arExact('البحطي', 'البحثي'),
   arExact('البحطية', 'البحثية'),
-  // Context-safe fixes for الرحمي -> الرقمي, رقة -> دقة, خلو -> خلق
   [new RegExp(`${AR_PRE}(التحول|المحتوى|التعليم|التعلم|الأمن|الواقع|الفضاء|الاقتصاد|العالم|العصر|التسويق|النظام|المجال|التقدم|التطور|المجتمع)\\s+الرحمي${AR_POST}`, 'g'), (_m, pre, target) => `${pre}${target} الرقمي`],
   [new RegExp(`${AR_PRE}(التقنيات|الوسائل|الأدوات|المنصات|المهارات|البنية|البيئة|الثورة|الأنظمة|الموارد|المصادر|الخدمات)\\s+الرحمية${AR_POST}`, 'g'), (_m, pre, target) => `${pre}${target} الرقمية`],
   arExact('برقة', 'بدقة'),
@@ -91,7 +81,6 @@ const COMMON_ARABIC_FIXES: FixRule[] = [
   arExact('ندروسها', 'ندرسها'),
   arExact('عام\\s+223', 'عام 2023'),
   arExact('سنة\\s+223', 'سنة 2023'),
-  // Only normalize علي -> على in clear prepositional contexts so proper name "علي" is never altered
   [new RegExp(`${AR_PRE}علي\\s+(ال[\\u0600-\\u06FF]+|أن|أنه|أنها|أنهم|هذا|هذه|ذلك|تلك|ما|من|يد|مدار|مدى|سبيل|أساس|نحو|حركة|مصر|غانا|بريطانيا|فرنسا|قناة|استقلال|مستوى|كل|جميع|طلاب|دول|بعض|غير|حد|حساب|صعيد|وجه)${AR_POST}`, 'g'), (_m, pre, target) => `${pre}على ${target}`],
   arExact('الي|إلي', 'إلى'),
   [new RegExp(`${AR_PRE}اي\\s+(مدى|مدي|حال|شكل|وقت)${AR_POST}`, 'g'), (_m, pre, target) => `${pre}أي ${target === 'مدي' ? 'مدى' : target}`],
@@ -136,7 +125,6 @@ function sanitizeAcademicText(raw: string, keepSplitMarker = false): string {
   if (!keepSplitMarker) {
     text = text.replace(/<!--\s*PAGE_SPLIT_FIELD_STUDY\s*-->/g, '');
   }
-  // Collapse excessive blank lines & spaces (preserve newlines)
   text = text
     .split(/\r?\n/)
     .map((line) => {
@@ -150,9 +138,6 @@ function sanitizeAcademicText(raw: string, keepSplitMarker = false): string {
   return text;
 }
 
-// -----------------------------------------------------------------------------
-// Arabic Gender Helper: "إعداد الطالب:" vs "إعداد الطالبة:"
-// -----------------------------------------------------------------------------
 const FEMALE_FIRST_NAMES = new Set([
   'سارة', 'ساره', 'مريم', 'فاطمة', 'فاطمه', 'حبيبة', 'حبيبه', 'آية', 'اية', 'ايه',
   'وعد', 'نور', 'نورهان', 'ندى', 'ندي', 'هدى', 'هدي', 'منة', 'منه', 'ملك',
@@ -207,7 +192,6 @@ function parseMarkdownToBlocks(markdown: string): BlockNode[] {
       continue;
     }
 
-    // Markdown table detection
     if (line.startsWith('|') && line.endsWith('|')) {
       const tableLines: string[] = [];
       while (i < lines.length && lines[i].trim().startsWith('|')) {
@@ -267,7 +251,6 @@ function getFontStack(lang: SubjectLanguage): string {
     : "'Cairo', 'IBM Plex Sans Arabic', Georgia, serif";
 }
 
-// Large, clear Aref Ruqaa blue ballpoint handwriting helper for official Ministry forms
 function handSpan(
   text: string,
   dir: 'rtl' | 'ltr' = 'rtl',
@@ -279,7 +262,6 @@ function handSpan(
     : sanitizeAcademicText(text, false);
   if (!cleaned) return '';
   const useRuqaa = dir === 'rtl';
-  // 16pt–17pt for primary fields; 14.5pt–15pt for multi-line ruled/table rows so handwriting stays bold & legible
   const fontSize = useRuqaa
     ? sizePt === 'lg'
       ? '16.5pt'
@@ -436,9 +418,6 @@ function buildIndividualStage1Content(item: ResearchOrderItem, memberIndex: numb
   return enSets[memberIndex % enSets.length];
 }
 
-// -----------------------------------------------------------------------------
-// Page 1: Official Ministry of Education Teamwork Form (AR or EN based on language)
-// -----------------------------------------------------------------------------
 function buildTeamworkFormHtml(
   order: ResearchOrder,
   item: ResearchOrderItem,
@@ -553,29 +532,23 @@ function buildTeamworkFormHtml(
         </table>
 
         <div style="font-size:10.5px; font-weight:700; color:${INK_DARK}; margin-bottom:3px; text-align:${align};">
-          ${isAr ? 'صلة المشروع بالمقرر الدراسي ونواتج التعلم:' : 'Connection to Curriculum & Learning Outcomes:'}
+          ${isAr ? 'ربط المشروع بالمناهج الدراسية:' : 'Curriculum Links:'}
         </div>
         <table style="width:100%; margin:0 auto 6px auto; border-collapse:collapse; border:1px solid #d9b8a9; page-break-inside:avoid;">
           <tbody>${renderRuledList(links)}</tbody>
         </table>
 
         <div style="font-size:10.5px; font-weight:700; color:${INK_DARK}; margin-bottom:3px; text-align:${align};">
-          ${isAr ? 'توزيع الأسئلة الفرعية' : 'Distribution of Sub-Questions'}
+          ${isAr ? 'أسماء أعضاء الفريق وتوزيع الأسئلة الفرعية:' : 'Team Members & Sub-Questions Distribution:'}
         </div>
-        <table style="width:100%; margin:0 auto 6px auto; border-collapse:collapse; table-layout:fixed; page-break-inside:avoid;">
+        <table style="width:100%; border-collapse:collapse; font-size:10px; margin-bottom:6px; page-break-inside:avoid;">
           <thead>
-            <tr style="background:#f6cbb7;">
-              <th style="border:1px solid ${BORDER_DARK}; padding:4px 7px; font-size:10.5px; font-weight:700; color:${INK_DARK}; width:34%; text-align:${align};">
-                ${isAr ? 'اسم الطالب' : 'Student Name'}
-              </th>
-              <th style="border:1px solid ${BORDER_DARK}; padding:4px 7px; font-size:10.5px; font-weight:700; color:${INK_DARK}; width:66%; text-align:${align};">
-                ${isAr ? 'السؤال الفرعي' : 'Sub-Question'}
-              </th>
+            <tr style="background:${TABLE_HEADER_BG};">
+              <th style="border:1px solid ${BORDER_DARK}; padding:4px 6px; width:34%; text-align:${align};">${isAr ? 'اسم الطالب' : 'Student Name'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:4px 6px; width:66%; text-align:${align};">${isAr ? 'السؤال الفرعي' : 'Assigned Sub-Question'}</th>
             </tr>
           </thead>
-          <tbody>
-            ${subQuestionRows}
-          </tbody>
+          <tbody>${subQuestionRows}</tbody>
         </table>
 
         <div style="width:100%; margin:6px auto 0 auto; border:1px solid #b9a99a; border-radius:4px; padding:7px 18px; text-align:center; background:#ffffff;">
@@ -594,9 +567,6 @@ function buildTeamworkFormHtml(
   `;
 }
 
-// -----------------------------------------------------------------------------
-// Pages 2..(1+members.length): Official Ministry Individual Work Form (AR or EN)
-// -----------------------------------------------------------------------------
 function buildIndividualFormHtml(
   order: ResearchOrder,
   item: ResearchOrderItem,
@@ -769,9 +739,6 @@ function buildIndividualFormHtml(
   `;
 }
 
-// -----------------------------------------------------------------------------
-// Clean Word-Style Table of Contents Page (no badges, thin lines)
-// -----------------------------------------------------------------------------
 function buildTocPageHtml(
   item: ResearchOrderItem,
   order: ResearchOrder,
@@ -829,9 +796,6 @@ function buildTocPageHtml(
   `;
 }
 
-// -----------------------------------------------------------------------------
-// Dynamic Eye-Comfortable Typography Profile Auto-Tuner
-// -----------------------------------------------------------------------------
 const MIN_TOTAL_PAGES = 20;
 const MAX_TOTAL_PAGES = 30;
 const IDEAL_MIN_TOTAL = 23;
@@ -987,7 +951,6 @@ interface MeasuredPiece {
     isLastRow: boolean;
   };
 }
-
 function buildAtomHtml(
   atom: FlowAtom,
   isAr: boolean,
@@ -1166,6 +1129,454 @@ function buildContentPageHtml(
   `;
 }
 
+// -----------------------------------------------------------------------------
+// Session 2 Official Forms (1 Teamwork Page + 3 Individual Pages per Student)
+// Supports Arabic (Aref Ruqaa Blue Ink) & English (Clean Blue Ink)
+// -----------------------------------------------------------------------------
+function renderSession2Header(isAr: boolean, subTitle: string): string {
+  return `
+    <div style="text-align:center; border-bottom:2px solid #1b4f7a; padding-bottom:6px; margin-bottom:10px;">
+      <div style="font-size:11.5px; font-weight:700; color:${INK_DARK}; line-height:1.5;">
+        <div>${isAr ? 'وزارة التربية والتعليم والتعليم الفني' : 'Ministry of Education and Technical Education'}</div>
+        <div>${isAr ? 'البكالوريا المصرية - الصف الثاني | النشاط التطبيقي: المشروع البحثي' : 'Egyptian Baccalaureate — Grade 11 | Applied Activity: Research Project'}</div>
+      </div>
+      <div style="margin-top:4px; font-size:12.5px; font-weight:700; color:#1b4f7a;">
+        ${isAr ? 'استمارة الجلسة الثانية | جمع المادة العلمية وبناء قاعدة الأدلة' : 'Session 2 Form | Literature Gathering & Evidence Base'}
+      </div>
+      <div style="font-size:10px; color:${INK_MUTED}; margin-top:2px;">${subTitle}</div>
+    </div>
+  `;
+}
+
+function buildSession2TeamworkFormHtml(
+  order: ResearchOrder,
+  item: ResearchOrderItem,
+  pageNo: number,
+  totalPages: number
+): string {
+  const isAr = item.language === 'ar';
+  const dir: 'rtl' | 'ltr' = isAr ? 'rtl' : 'ltr';
+  const align = isAr ? 'right' : 'left';
+  const font = getFontStack(item.language);
+  const memberCount = order.members.length || 3;
+  const totalSources = memberCount * 4;
+  const verifiedSources = memberCount * 3;
+  const totalEvidence = memberCount * 4;
+
+  return `
+    <div dir="${dir}" style="width:${A4_WIDTH_PX}px; height:${A4_HEIGHT_PX}px; box-sizing:border-box; padding:24px 40px 18px 40px; background:#ffffff; color:${INK_DARK}; font-family:${font}; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden;">
+      <div class="pdf-body-wrap">
+        ${renderSession2Header(isAr, isAr ? 'من خطة واضحة إلى معلومات موثوقة يمكن تحليلها' : 'From a clear plan to reliable, analyzable information')}
+
+        <div style="width:65%; margin:0 auto 10px auto; text-align:center; background:#f4c7b0; border:1px solid #c98669; border-radius:4px; padding:4px 10px; font-size:11.5px; font-weight:700;">
+          ${isAr ? 'نشاط جماعي — يُستكمل بواسطة فريق العمل' : 'Group Activity — Completed by the Team'}
+        </div>
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:6px 0 4px 0;">
+          ${isAr ? '1. مناقشة التعديلات بناءً على أسئلة المعلم' : '1. Discussing Adjustments Based on Teacher Feedback'}
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:10.5px; margin-bottom:10px;">
+          <thead>
+            <tr style="background:#1b4f7a; color:#ffffff;">
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px; width:28%;">${isAr ? 'العناصر (عناصر الخطة)' : 'Plan Element'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px; width:16%; text-align:center;">${isAr ? 'هل سيتم تعديله؟' : 'Will it be revised?'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px; width:56%;">${isAr ? 'التعديل المقترح' : 'Proposed Revision'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="border:1px solid ${BORDER_DARK}; padding:7px; font-weight:600;">${isAr ? 'السؤال البحثي والأهداف' : 'Research Question & Objectives'}</td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:7px; text-align:center;">${handSpan(isAr ? 'نعم ☑ / لا ☐' : 'Yes ☑ / No ☐', dir, 'sm')}</td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:7px;">${handSpan(isAr ? 'تدقيق صياغة السؤال الرئيسي وربط الأهداف مباشرةً بنتائج الاستبيان الميداني والمصادر الرسمية.' : 'Refine the main question wording and link objectives directly to survey results and official sources.', dir, 'sm')}</td>
+            </tr>
+            <tr>
+              <td style="border:1px solid ${BORDER_DARK}; padding:7px; font-weight:600;">${isAr ? 'الأدوات والعينة الزمنية' : 'Tools & Time Frame'}</td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:7px; text-align:center;">${handSpan(isAr ? 'نعم ☑ / لا ☐' : 'Yes ☑ / No ☐', dir, 'sm')}</td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:7px;">${handSpan(isAr ? 'تحديد عينة الاستبيان بوضوح (40 طالباً) وضبط الجدول الزمني لجمع الأدلة قبل الجلسة الثالثة.' : 'Define the survey sample clearly (40 students) and adjust the schedule before Session 3.', dir, 'sm')}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:8px 0 4px 0;">
+          ${isAr ? '2. مناقشة أهم التحديات التي واجهها كل عضو في الفريق، واقتراح حلول' : '2. Key Team Challenges & Proposed Solutions'}
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:10.5px; margin-bottom:10px; text-align:center;">
+          <thead>
+            <tr style="background:${TABLE_HEADER_BG};">
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px;">${isAr ? 'عدد المصادر التي تم الرجوع إليها' : 'Sources Consulted'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px;">${isAr ? 'عدد المصادر التي تم التحقق منها' : 'Verified Sources'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px;">${isAr ? 'عدد الأدلة والمعلومات المسجلة' : 'Recorded Evidence'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px;">${isAr ? 'أبرز فجوة معلوماتية' : 'Main Information Gap'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="border:1px solid ${BORDER_DARK}; padding:8px;">${handSpan(`${totalSources}`, dir, 'lg')}</td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:8px;">${handSpan(`${verifiedSources}`, dir, 'lg')}</td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:8px;">${handSpan(`${totalEvidence}`, dir, 'lg')}</td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:8px; text-align:${align};">${handSpan(isAr ? 'الحاجة لأمثلة تطبيقية حديثة من البيئة المدرسية المصرية.' : 'Need for recent practical examples from Egyptian schools.', dir, 'sm')}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:8px 0 4px 0;">
+          ${isAr ? '3. ملاحظات المجموعة حول المصادر (الاتفاق والاختلاف ومدى كفاية المعلومات)' : '3. Group Notes on Sources (Agreement, Conflicts & Sufficiency)'}
+        </div>
+        <div style="border:1px solid ${BORDER_DARK}; border-radius:4px; padding:10px 12px; min-height:110px; margin-bottom:10px;">
+          ${handSpan(
+            isAr
+              ? `اتفق أعضاء الفريق على أن مصادر بنك المعرفة المصري وكتاب الوزارة (${item.subjectLabel}) متسقة وتدعم الإطار النظري للبحث بوضوح. تم استبعاد بعض المواقع غير الموثقة لعدم وجود مؤلف أو تاريخ نشر. المعلومات المتوافرة كافية مبدئياً للإجابة عن السؤال الرئيسي مع استكمال نتائج الاستبيان الميداني.`
+              : `The team agreed that EKB and the Ministry (${item.subjectLabel}) textbook are consistent and strongly support the theoretical framework. Unaccredited sites lacking author or date were excluded. Collected evidence is broadly sufficient to answer the main question alongside field survey findings.`,
+            dir,
+            'sm'
+          )}
+        </div>
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:8px 0 4px 0;">
+          ${isAr ? '4. مناقشة ومبادلة الآراء حول أدوات البحث المقترحة' : '4. Discussion on Proposed Research Tools'}
+        </div>
+        <div style="border:1px solid ${BORDER_DARK}; border-radius:4px; padding:10px 12px; min-height:115px;">
+          ${handSpan(
+            isAr
+              ? 'شرح كل عضو الأداة التي اقترحها (الاستبيان الميداني، المقابلة القصيرة مع معلم المادة، وتحليل الوثائق والمراجع الرسمية). أجمع الفريق على أن الدمج بين الاستبيان والمراجع الرسمية يحقق توازناً بين الواقع العملي والدقة العلمية، مع التزام كل عضو بمراجعة أسئلته قبل التطبيق.'
+              : 'Each member explained their proposed tool (field survey, brief teacher interview, and official document analysis). The team agreed that combining the survey with accredited references balances practical insight and academic rigor.',
+            dir,
+            'sm'
+          )}
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; font-size:9.5px; color:${INK_MUTED}; border-top:1px solid ${BORDER_LIGHT}; padding-top:4px;">
+        <span>${isAr ? 'الجلسة الثانية — العمل الجماعي — وزارة التربية والتعليم' : 'Session 2 — Teamwork Form — Ministry of Education'}</span>
+        <span style="font-weight:700; color:${INK_DARK};">${isAr ? `صفحة ${pageNo} من ${totalPages}` : `Page ${pageNo} of ${totalPages}`}</span>
+      </div>
+    </div>
+  `;
+}
+
+function buildSession2IndividualPage1Html(
+  order: ResearchOrder,
+  item: ResearchOrderItem,
+  memberIndex: number,
+  pageNo: number,
+  totalPages: number
+): string {
+  const isAr = item.language === 'ar';
+  const dir: 'rtl' | 'ltr' = isAr ? 'rtl' : 'ltr';
+  const align = isAr ? 'right' : 'left';
+  const font = getFontStack(item.language);
+  const member = order.members[memberIndex];
+  const groupName = (order.groupName || '').trim();
+
+  const sources = isAr
+    ? [
+        { author: `كتاب الوزارة (${item.subjectLabel})`, summary: 'المفاهيم الأساسية والأسئلة المحورية المرتبطة بموضوع البحث.', date: '2025/2026', link: 'بوابة التعليم الإلكتروني', viewed: 'ديسمبر 2026' },
+        { author: 'بنك المعرفة المصري (EKB)', summary: 'مقالات علمية محكمة تدعم السؤال الفرعي بالأدلة والإحصاءات.', date: '2024', link: 'https://www.ekb.eg', viewed: 'ديسمبر 2026' },
+        { author: 'مكتبة الإسكندرية الرقمية', summary: 'خلفية تاريخية ومراجع أكاديمية موثقة.', date: '2023', link: 'https://www.bibalex.org', viewed: 'ديسمبر 2026' },
+        { author: 'الاستبيان الميداني بالمدرسة', summary: 'بيانات آراء طلاب الصف الثاني بكالوريا حول موضوع البحث.', date: '2026', link: 'تطبيق ميداني بالمدرسة', viewed: 'ديسمبر 2026' },
+      ]
+    : [
+        { author: `MoE Textbook (${item.subjectLabel})`, summary: 'Core concepts and curriculum framing for the research topic.', date: '2025/2026', link: 'Ministry e-Learning Portal', viewed: 'Dec 2026' },
+        { author: 'Egyptian Knowledge Bank (EKB)', summary: 'Peer-reviewed articles supporting the assigned sub-question.', date: '2024', link: 'https://www.ekb.eg', viewed: 'Dec 2026' },
+        { author: 'Bibliotheca Alexandrina', summary: 'Academic background and documented reference materials.', date: '2023', link: 'https://www.bibalex.org', viewed: 'Dec 2026' },
+        { author: 'School Field Survey', summary: 'Primary data reflecting Grade 11 student responses.', date: '2026', link: 'School-based survey', viewed: 'Dec 2026' },
+      ];
+
+  return `
+    <div dir="${dir}" style="width:${A4_WIDTH_PX}px; height:${A4_HEIGHT_PX}px; box-sizing:border-box; padding:22px 38px 18px 38px; background:#ffffff; color:${INK_DARK}; font-family:${font}; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden;">
+      <div class="pdf-body-wrap">
+        ${renderSession2Header(isAr, isAr ? 'الجزء الثاني: استمارة الطالب الفردية (1 من 3)' : 'Part 2: Individual Student Form (1 of 3)')}
+
+        <div style="width:58%; margin:0 auto 8px auto; text-align:center; background:#b8dcf5; border:1px solid #5c98c6; border-radius:4px; padding:4px 10px; font-size:11.5px; font-weight:700;">
+          ${isAr ? 'نشاط فردي — أولاً: بيانات الطالب ومهمته البحثية' : 'Individual Activity — 1. Student & Task Details'}
+        </div>
+
+        <table style="width:100%; border-collapse:collapse; font-size:10.5px; margin-bottom:10px;">
+          <tr>
+            <td style="border:1px solid ${BORDER_DARK}; padding:5px 8px; width:50%;"><strong>${isAr ? 'اسم الطالب:' : 'Student Name:'}</strong> ${handSpan(member.name, /[\u0600-\u06FF]/.test(member.name) ? 'rtl' : 'ltr', 'md', true)}</td>
+            <td style="border:1px solid ${BORDER_DARK}; padding:5px 8px; width:50%;"><strong>${isAr ? 'اسم المجموعة:' : 'Team Name:'}</strong> ${groupName ? handSpan(groupName, /[\u0600-\u06FF]/.test(groupName) ? 'rtl' : 'ltr', 'md', true) : ''}</td>
+          </tr>
+          <tr>
+            <td colspan="2" style="border:1px solid ${BORDER_DARK}; padding:5px 8px;"><strong>${isAr ? 'السؤال البحثي الرئيسي:' : 'Main Research Question:'}</strong> ${handSpan(item.mainQuestion, dir, 'sm')}</td>
+          </tr>
+          <tr>
+            <td colspan="2" style="border:1px solid ${BORDER_DARK}; padding:5px 8px;"><strong>${isAr ? 'السؤال الفرعي المسؤول عنه:' : 'Assigned Sub-Question:'}</strong> ${handSpan(member.subQuestion || '', dir, 'sm')}</td>
+          </tr>
+          <tr>
+            <td style="border:1px solid ${BORDER_DARK}; padding:5px 8px;"><strong>${isAr ? 'المحور الذي أعمل عليه:' : 'Assigned Axis:'}</strong> ${handSpan(isAr ? `المبحث ${memberIndex + 1}` : `Section ${memberIndex + 1}`, dir, 'sm')}</td>
+            <td style="border:1px solid ${BORDER_DARK}; padding:5px 8px;"><strong>${isAr ? 'تاريخ إعداد الاستمارة:' : 'Date:'}</strong> ${handSpan(isAr ? 'ديسمبر 2026' : 'Dec 2026', dir, 'sm')}</td>
+          </tr>
+        </table>
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:6px 0 4px 0;">
+          ${isAr ? 'ثانياً: سجل المصادر التي رجعت إليها' : '2. Record of Consulted Sources'}
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:9.5px; margin-bottom:10px; table-layout:fixed;">
+          <thead>
+            <tr style="background:#1b4f7a; color:#ffffff;">
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:5%;">#</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:21%;">${isAr ? 'المؤلف / الجهة الناشرة' : 'Author / Publisher'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:30%;">${isAr ? 'ملخص محتوى المعلومات' : 'Summary of Information'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:12%;">${isAr ? 'تاريخ النشر' : 'Pub. Date'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:20%;">${isAr ? 'الرابط أو بيانات النشر' : 'URL / Publication Info'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:12%;">${isAr ? 'تاريخ الاطلاع' : 'Accessed'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sources
+              .map(
+                (s, i) => `
+              <tr>
+                <td style="border:1px solid ${BORDER_DARK}; padding:5px; text-align:center; font-weight:700;">${i + 1}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:5px;">${handSpan(s.author, dir, 'sm')}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:5px;">${handSpan(s.summary, dir, 'sm')}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:5px; text-align:center;">${handSpan(s.date, 'ltr', 'sm')}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:5px; word-break:break-all;">${handSpan(s.link, s.link.startsWith('http') ? 'ltr' : dir, 'sm')}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:5px; text-align:center;">${handSpan(s.viewed, dir, 'sm')}</td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:6px 0 4px 0;">
+          ${isAr ? 'ثالثاً: التحقق من موثوقية المصادر' : '3. Source Credibility Verification'}
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:9.8px; text-align:center;">
+          <thead>
+            <tr style="background:${TABLE_HEADER_BG};">
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:14%;">${isAr ? 'المصدر' : 'Source'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:15%;">${isAr ? 'المؤلف واضح؟' : 'Clear Author?'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:14%;">${isAr ? 'حديث ومناسب؟' : 'Recent?'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:15%;">${isAr ? 'يستند لأدلة؟' : 'Evidence-Based?'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:14%;">${isAr ? 'مرتبط بسؤالي؟' : 'Relevant?'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:28%;">${isAr ? 'القرار ومبرراته' : 'Decision & Rationale'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${[1, 2, 3]
+              .map(
+                (n) => `
+              <tr>
+                <td style="border:1px solid ${BORDER_DARK}; padding:7px; font-weight:700;">${isAr ? `المصدر ${n}` : `Source ${n}`}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:7px;">${handSpan(isAr ? '☑ نعم ☐ لا' : '☑ Yes ☐ No', dir, 'sm')}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:7px;">${handSpan(isAr ? '☑ نعم ☐ لا' : '☑ Yes ☐ No', dir, 'sm')}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:7px;">${handSpan(isAr ? '☑ نعم ☐ لا' : '☑ Yes ☐ No', dir, 'sm')}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:7px;">${handSpan(isAr ? '☑ نعم ☐ لا' : '☑ Yes ☐ No', dir, 'sm')}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:7px; text-align:${align};">${handSpan(isAr ? 'معتمد؛ جهة رسمية موثوقة.' : 'Approved; accredited official source.', dir, 'sm')}</td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; font-size:9.5px; color:${INK_MUTED}; border-top:1px solid ${BORDER_LIGHT}; padding-top:4px;">
+        <span>${isAr ? `الجلسة الثانية (فردي 1/3) — ${escapeHtml(member.name)}` : `Session 2 (Individual 1/3) — ${escapeHtml(member.name)}`}</span>
+        <span style="font-weight:700; color:${INK_DARK};">${isAr ? `صفحة ${pageNo} من ${totalPages}` : `Page ${pageNo} of ${totalPages}`}</span>
+      </div>
+    </div>
+  `;
+}
+
+function buildSession2IndividualPage2Html(
+  order: ResearchOrder,
+  item: ResearchOrderItem,
+  memberIndex: number,
+  pageNo: number,
+  totalPages: number
+): string {
+  const isAr = item.language === 'ar';
+  const dir: 'rtl' | 'ltr' = isAr ? 'rtl' : 'ltr';
+  const font = getFontStack(item.language);
+  const member = order.members[memberIndex];
+
+  return `
+    <div dir="${dir}" style="width:${A4_WIDTH_PX}px; height:${A4_HEIGHT_PX}px; box-sizing:border-box; padding:22px 38px 18px 38px; background:#ffffff; color:${INK_DARK}; font-family:${font}; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden;">
+      <div class="pdf-body-wrap">
+        ${renderSession2Header(isAr, isAr ? 'استكمال الاستمارة الفردية (2 من 3)' : 'Individual Form Continued (2 of 3)')}
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:6px 0 4px 0;">
+          ${isAr ? 'رابعاً: جدول الأدلة — من المعلومة إلى الدليل' : '4. Evidence Table — From Claim to Proof'}
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:9.8px; margin-bottom:12px;">
+          <thead>
+            <tr style="background:#1b4f7a; color:#ffffff;">
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px; width:28%;">${isAr ? 'المعلومة أو الادعاء' : 'Claim / Finding'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px; width:30%;">${isAr ? 'الدليل / البيانات التي تسنده' : 'Supporting Evidence'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px; width:24%;">${isAr ? 'المصدر والرابط' : 'Source / Link'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px; width:18%; text-align:center;">${isAr ? 'مدى الصلة' : 'Relevance'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${[1, 2, 3, 4]
+              .map(
+                (i) => `
+              <tr>
+                <td style="border:1px solid ${BORDER_DARK}; padding:7px;">${handSpan(isAr ? `نقطة رئيسية رقم (${i}) مرتبطة بالسؤال الفرعي.` : `Key finding (${i}) related to the sub-question.`, dir, 'sm')}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:7px;">${handSpan(isAr ? 'بيانات موثقة ومقارنة بأمثلة واقعية من المقرر.' : 'Verified data supported by curriculum examples.', dir, 'sm')}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:7px;">${handSpan(i === 1 ? (isAr ? 'كتاب الوزارة' : 'MoE Textbook') : i === 2 ? 'ekb.eg' : i === 3 ? 'bibalex.org' : (isAr ? 'الاستبيان الميداني' : 'Field Survey'), i === 2 || i === 3 ? 'ltr' : dir, 'sm')}</td>
+                <td style="border:1px solid ${BORDER_DARK}; padding:7px; text-align:center;">${handSpan(isAr ? '☑ مباشرة ☐ جزئية' : '☑ Direct ☐ Partial', dir, 'sm')}</td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:8px 0 4px 0;">
+          ${isAr ? 'خامساً: تصنيف ما جمعته من معلومات' : '5. Classifying Collected Information'}
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:10px; margin-bottom:12px;">
+          <thead>
+            <tr style="background:${TABLE_HEADER_BG};">
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px; width:28%;">${isAr ? 'المحور / الفكرة الرئيسية' : 'Main Axis / Idea'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px; width:40%;">${isAr ? 'أهم المعلومات والأدلة' : 'Key Information & Evidence'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:6px; width:32%;">${isAr ? 'ما الذي أحتاج إلى استكماله؟' : 'What Still Needs Completion?'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="border:1px solid ${BORDER_DARK}; padding:9px;">${handSpan(member.subQuestion || (isAr ? 'المحور الفرعي' : 'Sub-question axis'), dir, 'sm')}</td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:9px;">${handSpan(isAr ? 'تجميع التعريفات الأساسية والأدلة الرسمية مع نتائج الاستبيان.' : 'Core definitions, official evidence, and survey outputs.', dir, 'sm')}</td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:9px;">${handSpan(isAr ? 'الربط النهائي مع توصيات الفريق ومراجعة الصياغة.' : 'Final synthesis with team recommendations and editing.', dir, 'sm')}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:8px 0 4px 0;">
+          ${isAr ? 'سادساً: مقارنة المصادر والتفكير النقدي' : '6. Comparing Sources & Critical Thinking'}
+        </div>
+        <div style="border:1px solid ${BORDER_DARK}; border-radius:4px; padding:10px 12px; font-size:10.5px; line-height:1.7;">
+          <div style="margin-bottom:8px;">
+            <strong>${isAr ? '1. هل وجدت معلومات متفقة أو متعارضة بين المصادر؟' : '1. Did you find agreeing or conflicting info?'}</strong><br/>
+            ${handSpan(isAr ? 'معظم المصادر الرسمية متفقة على المفاهيم الأساسية، وعند وجود اختلاف بسيط في الأرقام تم الاعتماد على المصدر الأحدث والأكثر توثيقاً.' : 'Official sources agreed on core concepts; minor figure differences were resolved using the most recent accredited source.', dir, 'sm')}
+          </div>
+          <div style="margin-bottom:8px;">
+            <strong>${isAr ? '2. هل وجدت معلومة لا يمكن التحقق منها؟ وماذا فعلت؟' : '2. Unverifiable info encountered?'}</strong><br/>
+            ${handSpan(isAr ? 'نعم، استبعدت المنشورات غير المنسوبة لجهة رسمية أو بدون تاريخ نشر.' : 'Yes; excluded posts lacking an official author or publication date.', dir, 'sm')}
+          </div>
+          <div>
+            <strong>${isAr ? '3. ما أهم استنتاج أولي توصلت إليه حتى الآن؟' : '3. Key preliminary conclusion?'}</strong><br/>
+            ${handSpan(isAr ? 'الاعتماد على الأدلة الموثقة مع الاستبيان الميداني يرفع دقة النتائج ووضوح التوصيات.' : 'Combining verified references with field survey data improves accuracy and clarity.', dir, 'sm')}
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; font-size:9.5px; color:${INK_MUTED}; border-top:1px solid ${BORDER_LIGHT}; padding-top:4px;">
+        <span>${isAr ? `الجلسة الثانية (فردي 2/3) — ${escapeHtml(member.name)}` : `Session 2 (Individual 2/3) — ${escapeHtml(member.name)}`}</span>
+        <span style="font-weight:700; color:${INK_DARK};">${isAr ? `صفحة ${pageNo} من ${totalPages}` : `Page ${pageNo} of ${totalPages}`}</span>
+      </div>
+    </div>
+  `;
+}
+
+function buildSession2IndividualPage3Html(
+  order: ResearchOrder,
+  item: ResearchOrderItem,
+  memberIndex: number,
+  pageNo: number,
+  totalPages: number
+): string {
+  const isAr = item.language === 'ar';
+  const dir: 'rtl' | 'ltr' = isAr ? 'rtl' : 'ltr';
+  const font = getFontStack(item.language);
+  const member = order.members[memberIndex];
+
+  const checklist = isAr
+    ? [
+        'تنفيذ التعديلات المتبقية على خطة المشروع وتحديث الجدول الزمني',
+        'إعداد قائمة بالمصادر التي تم الرجوع إليها وتوثيق بياناتها',
+        'جمع مادة علمية أولية مرتبطة بالسؤال الفرعي وتصنيفها في محاور',
+        'استكمال جدول الأدلة: المعلومة، والدليل، والمصدر، ومدى الصلة',
+        'تحديد المعلومات الناقصة والأسئلة التي تحتاج إلى مناقشة مع المعلم',
+        'عدم تنفيذ مقابلات أو استبيانات ميدانية قبل مراجعة الخطة والحصول على الموافقات',
+      ]
+    : [
+        'Complete remaining plan revisions and update the timeline',
+        'Prepare the documented list of consulted sources',
+        'Gather initial material linked to the sub-question and classify it',
+        'Complete the evidence table (claim, proof, source, relevance)',
+        'Identify missing info and questions for teacher review',
+        'Wait for plan approval before conducting field interviews or surveys',
+      ];
+
+  return `
+    <div dir="${dir}" style="width:${A4_WIDTH_PX}px; height:${A4_HEIGHT_PX}px; box-sizing:border-box; padding:22px 38px 18px 38px; background:#ffffff; color:${INK_DARK}; font-family:${font}; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden;">
+      <div class="pdf-body-wrap">
+        ${renderSession2Header(isAr, isAr ? 'استكمال الاستمارة الفردية (3 من 3)' : 'Individual Form Continued (3 of 3)')}
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:6px 0 4px 0;">
+          ${isAr ? 'سابعاً: استخدام أدوات الذكاء الاصطناعي (عند الاستعانة بها)' : '7. Use of AI Tools (If Applicable)'}
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:9.8px; margin-bottom:10px;">
+          <thead>
+            <tr style="background:${TABLE_HEADER_BG};">
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:20%;">${isAr ? 'هل استخدمت أداة ذكاء اصطناعي؟' : 'Used AI Tool?'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:22%;">${isAr ? 'اسم الأداة' : 'Tool Name'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:28%;">${isAr ? 'الغرض من الاستخدام' : 'Purpose'}</th>
+              <th style="border:1px solid ${BORDER_DARK}; padding:5px; width:30%;">${isAr ? 'كيف تحققت من الناتج؟' : 'How Verified?'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="border:1px solid ${BORDER_DARK}; padding:7px; text-align:center;">${handSpan(isAr ? '☑ نعم ☐ لا' : '☑ Yes ☐ No', dir, 'sm')}</td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:7px;">${handSpan(isAr ? 'مساعد بحثي ذكي' : 'AI Research Assistant', dir, 'sm')}</td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:7px;">${handSpan(isAr ? 'تنظيم الأفكار وصياغة الأسئلة.' : 'Organizing ideas & wording.', dir, 'sm')}</td>
+              <td style="border:1px solid ${BORDER_DARK}; padding:7px;">${handSpan(isAr ? 'الرجوع لكتاب الوزارة وبنك المعرفة المصري.' : 'Cross-checked with textbook & EKB.', dir, 'sm')}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:8px 0 4px 0;">
+          ${isAr ? 'ثامناً: ما الذي أنجزته؟ وما الذي أحتاج إليه؟' : '8. Progress & Support Needed'}
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:10px; margin-bottom:10px;">
+          <tr>
+            <td style="border:1px solid ${BORDER_DARK}; padding:6px; width:33%;"><strong>${isAr ? 'ما أنجزته:' : 'Completed:'}</strong><br/>${handSpan(isAr ? 'جمع المصادر الأولية وبناء جدول الأدلة.' : 'Initial sources & evidence table.', dir, 'sm')}</td>
+            <td style="border:1px solid ${BORDER_DARK}; padding:6px; width:33%;"><strong>${isAr ? 'الصعوبات:' : 'Challenges:'}</strong><br/>${handSpan(isAr ? 'تنظيم الوقت والفرز بين المصادر.' : 'Time management & source filtering.', dir, 'sm')}</td>
+            <td style="border:1px solid ${BORDER_DARK}; padding:6px; width:34%;"><strong>${isAr ? 'ما أحتاجه من المعلم:' : 'Teacher Help Needed:'}</strong><br/>${handSpan(isAr ? 'مراجعة مسودة السؤال الفرعي قبل التحليل.' : 'Reviewing sub-question draft.', dir, 'sm')}</td>
+          </tr>
+        </table>
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:8px 0 4px 0;">
+          ${isAr ? 'تاسعاً: مهامي قبل الجلسة الثالثة' : '9. Tasks Before Session 3'}
+        </div>
+        <div style="border:1px solid ${BORDER_DARK}; border-radius:4px; padding:8px 12px; font-size:10px; line-height:1.85; margin-bottom:10px;">
+          ${checklist.map((itemText) => `<div><span style="color:${HANDWRITING_COLOR}; font-weight:700;">☑</span> ${itemText}</div>`).join('')}
+        </div>
+
+        <div style="font-size:11px; font-weight:700; color:#1e3a5f; margin:8px 0 4px 0;">
+          ${isAr ? 'عاشراً: ملاحظات المعلم والتغذية الراجعة' : '10. Teacher Notes & Feedback'}
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:10px; margin-bottom:14px;">
+          <tr><td style="border:1px solid ${BORDER_DARK}; padding:7px; height:34px;"><strong>${isAr ? 'نقاط قوة في العمل:' : 'Strengths:'}</strong></td></tr>
+          <tr><td style="border:1px solid ${BORDER_DARK}; padding:7px; height:34px;"><strong>${isAr ? 'التعديلات أو الاستكمالات المطلوبة:' : 'Required Revisions:'}</strong></td></tr>
+          <tr><td style="border:1px solid ${BORDER_DARK}; padding:7px; height:34px;"><strong>${isAr ? 'ما سيتم مراجعته في الجلسة التالية:' : 'Next Session Review:'}</strong></td></tr>
+        </table>
+
+        <table style="width:100%; font-size:10.5px; margin-top:8px;">
+          <tr>
+            <td style="width:50%; padding:4px 0;"><strong>${isAr ? 'اسم المعلم المشرف:' : 'Supervisor Name:'}</strong> ______________________</td>
+            <td style="width:50%; padding:4px 0;"><strong>${isAr ? 'التاريخ:' : 'Date:'}</strong> ______________________</td>
+          </tr>
+          <tr>
+            <td style="width:50%; padding:10px 0 0 0;"><strong>${isAr ? 'توقيع المعلم:' : 'Teacher Signature:'}</strong> ______________________</td>
+            <td style="width:50%; padding:10px 0 0 0;"><strong>${isAr ? 'توقيع الطالب:' : 'Student Signature:'}</strong> ______________________</td>
+          </tr>
+        </table>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; font-size:9.5px; color:${INK_MUTED}; border-top:1px solid ${BORDER_LIGHT}; padding-top:4px;">
+        <span>${isAr ? `الجلسة الثانية (فردي 3/3) — ${escapeHtml(member.name)}` : `Session 2 (Individual 3/3) — ${escapeHtml(member.name)}`}</span>
+        <span style="font-weight:700; color:${INK_DARK};">${isAr ? `صفحة ${pageNo} من ${totalPages}` : `Page ${pageNo} of ${totalPages}`}</span>
+      </div>
+    </div>
+  `;
+}
+
+// -----------------------------------------------------------------------------
+// Pagination Engine
+// -----------------------------------------------------------------------------
 interface PaginationTrialResult {
   profile: BodyStyleProfile;
   pages: MeasuredPiece[][];
@@ -1506,9 +1917,6 @@ async function measureAndPaginateFlow(
   return best;
 }
 
-// -----------------------------------------------------------------------------
-// Load fonts, auto-tune & measure flow, build exact-TOC HTML pages, render PDF
-// -----------------------------------------------------------------------------
 async function prepareFonts(): Promise<void> {
   if (typeof document !== 'undefined' && document.fonts) {
     try {
@@ -1567,8 +1975,9 @@ async function renderPlannedItemsToPdf(
       });
     }
 
+    // Include Session 2 pages (1 teamwork + 3 individual per student)
     const totalPages = measuredSubjects.reduce(
-      (sum, s) => sum + 1 + s.scopedMembers.length + 1 + s.pages.length,
+      (sum, s) => sum + 1 + s.scopedMembers.length + 1 + s.pages.length + (1 + s.scopedMembers.length * 3),
       0
     );
 
@@ -1595,8 +2004,10 @@ async function renderPlannedItemsToPdf(
 
       const tocPageNo = pageCounter;
       const contentStartPage = tocPageNo + 1;
+      const session2TeamworkPageNo = contentStartPage + s.pages.length;
+
       const tocEntries: Array<{ title: string; subtitle?: string; pageNo: number }> = [
-        { title: isAr ? 'استمارة العمل الجماعي' : 'Teamwork Form', pageNo: teamworkPageNo },
+        { title: isAr ? 'استمارة العمل الجماعي (الجلسة الأولى)' : 'Teamwork Form (Session 1)', pageNo: teamworkPageNo },
         ...s.scopedMembers.map((mem, idx) => ({
           title: isAr
             ? `استمارة العمل الفردي — ${mem.name}`
@@ -1608,6 +2019,10 @@ async function renderPlannedItemsToPdf(
           subtitle: sec.subtitle,
           pageNo: contentStartPage + sec.offsetPageIndex,
         })),
+        {
+          title: isAr ? 'استمارة الجلسة الثانية (العمل الجماعي + الفردي)' : 'Session 2 Forms (Group + Individual)',
+          pageNo: session2TeamworkPageNo,
+        },
       ];
       pageHtmlList.push({
         html: buildTocPageHtml(s.item, effectiveOrder, tocEntries, tocPageNo, totalPages),
@@ -1622,9 +2037,34 @@ async function renderPlannedItemsToPdf(
         });
         pageCounter++;
       }
+
+      // Append Session 2 Forms (1 Group + 3 Individual per student)
+      pageHtmlList.push({
+        html: buildSession2TeamworkFormHtml(effectiveOrder, s.item, pageCounter++, totalPages),
+      });
+      for (let m = 0; m < s.scopedMembers.length; m++) {
+        pageHtmlList.push({
+          html: buildSession2IndividualPage1Html(effectiveOrder, s.item, m, pageCounter++, totalPages),
+        });
+        pageHtmlList.push({
+          html: buildSession2IndividualPage2Html(effectiveOrder, s.item, m, pageCounter++, totalPages),
+        });
+        pageHtmlList.push({
+          html: buildSession2IndividualPage3Html(effectiveOrder, s.item, m, pageCounter++, totalPages),
+        });
+      }
     }
 
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+    // Verification fingerprint so the 5 EGP Session 2 tool accepts ONLY PDFs generated by our platform
+    pdf.setProperties({
+      title: `${order.primaryTitle || order.id} | Ektebly`,
+      author: 'Ektebly Platform',
+      subject: `EKTEBLY_VERIFIED_ORDER:${order.id}`,
+      keywords: `ektebly,baccalaureate,verified,${order.id}`,
+      creator: 'Ektebly-PDF-Engine-v2',
+    });
+
     const pdfW = pdf.internal.pageSize.getWidth();
     const pdfH = pdf.internal.pageSize.getHeight();
 
@@ -1723,4 +2163,71 @@ export async function generateAndDownloadOrderPdf(
     `اكتب-لي-${order.primaryTitle || order.id}`,
     onProgress
   );
+}
+
+// Standalone Export for the "5 EGP Session 2 Only" Service
+export async function generateAndDownloadSession2Pdf(
+  order: ResearchOrder,
+  item: ResearchOrderItem,
+  onProgress?: (current: number, total: number, label: string) => void
+): Promise<void> {
+  await prepareFonts();
+  const host = document.createElement('div');
+  host.style.position = 'fixed';
+  host.style.left = '-10000px';
+  host.style.top = '0';
+  host.style.width = `${A4_WIDTH_PX}px`;
+  host.style.zIndex = '-9999';
+  host.style.background = '#ffffff';
+  document.body.appendChild(host);
+
+  try {
+    const members = order.members || [];
+    const totalPages = 1 + members.length * 3;
+    const htmlPages: string[] = [];
+    let p = 1;
+
+    htmlPages.push(buildSession2TeamworkFormHtml(order, item, p++, totalPages));
+    for (let m = 0; m < members.length; m++) {
+      htmlPages.push(buildSession2IndividualPage1Html(order, item, m, p++, totalPages));
+      htmlPages.push(buildSession2IndividualPage2Html(order, item, m, p++, totalPages));
+      htmlPages.push(buildSession2IndividualPage3Html(order, item, m, p++, totalPages));
+    }
+
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+    pdf.setProperties({
+      title: `Session 2 - ${item.researchTitle}`,
+      author: 'Ektebly Platform',
+      subject: `EKTEBLY_VERIFIED_SESSION2:${order.id}`,
+      keywords: `ektebly,session2,baccalaureate,${order.id}`,
+      creator: 'Ektebly-PDF-Engine-v2',
+    });
+
+    const pdfW = pdf.internal.pageSize.getWidth();
+    const pdfH = pdf.internal.pageSize.getHeight();
+
+    for (let idx = 0; idx < htmlPages.length; idx++) {
+      onProgress?.(idx + 1, htmlPages.length, `جاري تجهيز صفحة ${idx + 1} من ${htmlPages.length}`);
+      host.innerHTML = htmlPages[idx];
+      await new Promise((r) => setTimeout(r, 20));
+      const pageEl = host.firstElementChild as HTMLElement;
+      const canvas = await html2canvas(pageEl, {
+        scale: 1.55,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        width: A4_WIDTH_PX,
+        height: A4_HEIGHT_PX,
+      });
+      const imgData = canvas.toDataURL('image/jpeg', 0.87);
+      if (idx > 0) pdf.addPage();
+      pdf.addImage(imgData, 'JPEG', 0, 0, pdfW, pdfH, undefined, 'FAST');
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+
+    pdf.save(`اكتب-لي-الجلسة-الثانية-${order.id}.pdf`);
+  } finally {
+    document.body.removeChild(host);
+  }
 }

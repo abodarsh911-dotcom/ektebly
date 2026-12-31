@@ -11,8 +11,9 @@ import {
   Clock,
   FileText,
 } from 'lucide-react';
-import { collection, addDoc, doc, getDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { auth, db } from '../lib/firebase';
+import { makeSafeId } from '../services/firestoreService';
 import { generateAndDownloadSession2Pdf } from '../utils/pdfGenerator';
 import type { ResearchOrder, ResearchOrderItem } from '../types';
 
@@ -162,36 +163,76 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
       return;
     }
 
+    const uid = auth.currentUser?.uid || currentUser?.uid;
+    if (!uid) {
+      setErrorMsg('يرجى تسجيل الدخول أولاً.');
+      return;
+    }
+
     setSubmitting(true);
     setErrorMsg('');
     try {
-      const docRef = await addDoc(collection(db, 'orders'), {
+      const orderId = makeSafeId('ord');
+      const primaryTitle = (extractedData.researchTitle || 'استمارة الجلسة الثانية').trim().slice(0, 240);
+      const primarySubject = (extractedData.subjectLabel || 'مشروع بحثي').trim().slice(0, 120);
+      const primaryLanguage = extractedData.language || 'ar';
+      const studentName = (currentUser?.fullName || extractedData.members?.[0]?.name || 'طالب')
+        .trim()
+        .slice(0, 120);
+      const members =
+        Array.isArray(extractedData.members) && extractedData.members.length > 0
+          ? extractedData.members.slice(0, 5)
+          : [{ name: studentName, subQuestion: '' }];
+
+      const item: ResearchOrderItem = {
+        subjectId: 'session2',
+        subjectLabel: primarySubject,
+        language: primaryLanguage,
+        researchTitle: primaryTitle,
+        mainQuestion: extractedData.mainQuestion || '',
+      };
+
+      // نفس هيكل الحقول بالضبط اللي في firestoreService.ts (createResearchOrder)
+      const cleanedOrder: Record<string, unknown> = {
+        id: orderId,
+        ownerId: uid,
+        studentName,
         packageType: 'session2',
         priceEgp: 5,
+        originalPriceEgp: 5,
+        educationSystem: 'baccalaureate',
+        schoolName: (extractedData.schoolName || '').trim().slice(0, 160),
+        educationalAdmin: (extractedData.educationalAdmin || '').trim().slice(0, 160),
+        paymentMethod: 'vodafone_cash',
+        senderPhone: cleanPhone.slice(0, 20),
+        receiptRef: 'session2_no_receipt',
         status: 'pending_review',
-        senderPhone: cleanPhone,
-        userId: currentUser?.uid || `guest_${cleanPhone}`,
-        userName: currentUser?.fullName || extractedData.members?.[0]?.name || 'طالب',
-        sourceOrderId: verifiedOrderId,
-        primaryTitle: extractedData.researchTitle || 'استمارة الجلسة الثانية',
-        primarySubject: extractedData.subjectLabel || 'مشروع بحثي',
-        primaryLanguage: extractedData.language || 'ar',
-        schoolName: extractedData.schoolName || '',
-        educationalAdmin: extractedData.educationalAdmin || '',
-        teacherName: extractedData.teacherName || '',
-        groupName: extractedData.groupName || '',
+        hasGenerationAlert: false,
+        subjectsCount: 1,
+        primaryTitle,
+        primarySubject,
+        primaryLanguage,
+        items: [item],
+        members,
+        sourceOrderId: verifiedOrderId || 'VERIFIED',
         mainQuestion: extractedData.mainQuestion || '',
-        members:
-          Array.isArray(extractedData.members) && extractedData.members.length > 0
-            ? extractedData.members
-            : [{ name: 'طالب 1', subQuestion: '' }],
         createdAt: serverTimestamp(),
-      });
+        updatedAt: serverTimestamp(),
+      };
 
-      setActiveOrderId(docRef.id);
+      if (extractedData.teacherName) {
+        cleanedOrder.teacherName = extractedData.teacherName.trim().slice(0, 120);
+      }
+      if (extractedData.groupName) {
+        cleanedOrder.groupName = extractedData.groupName.trim().slice(0, 120);
+      }
+
+      await setDoc(doc(db, 'orders', orderId), cleanedOrder);
+
+      setActiveOrderId(orderId);
       setOrderStatus('pending_review');
       try {
-        localStorage.setItem(STORAGE_KEY, docRef.id);
+        localStorage.setItem(STORAGE_KEY, orderId);
       } catch {
         // ignore storage errors
       }

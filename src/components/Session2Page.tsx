@@ -10,6 +10,9 @@ import {
   Phone,
   Clock,
   FileText,
+  Users,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
@@ -25,6 +28,11 @@ interface Session2PageProps {
   } | null;
 }
 
+interface MemberItem {
+  name: string;
+  subQuestion: string;
+}
+
 interface ExtractedData {
   researchTitle?: string;
   mainQuestion?: string;
@@ -34,7 +42,7 @@ interface ExtractedData {
   educationalAdmin?: string;
   teacherName?: string;
   groupName?: string;
-  members?: Array<{ name: string; subQuestion: string }>;
+  members?: MemberItem[];
 }
 
 const EGYPT_PHONE_REGEX = /^01[0125]\d{8}$/;
@@ -46,6 +54,11 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
   const [errorMsg, setErrorMsg] = useState('');
   const [verifiedOrderId, setVerifiedOrderId] = useState<string | null>(null);
   const [extractedData, setExtractedData] = useState<ExtractedData | null>(null);
+
+  // بيانات الاستمارة القابلة للتعديل/الاستكمال قبل الإرسال (عشان الملفات القديمة تطلع كاملة لكل الطلاب)
+  const [groupName, setGroupName] = useState('');
+  const [mainQuestion, setMainQuestion] = useState('');
+  const [members, setMembers] = useState<MemberItem[]>([]);
 
   const [senderPhone, setSenderPhone] = useState(currentUser?.phone || '');
   const [submitting, setSubmitting] = useState(false);
@@ -136,20 +149,43 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
         }
       }
 
+      const finalData: ExtractedData = pulled || {
+        researchTitle: pdfFile.name.replace(/\.pdf$/i, ''),
+        subjectLabel: 'مشروع بحثي',
+        language: 'ar',
+        groupName: '',
+        mainQuestion: '',
+        members: [{ name: currentUser?.fullName || '', subQuestion: '' }],
+      };
+
       setVerifiedOrderId(foundOrderId || 'VERIFIED');
-      setExtractedData(
-        pulled || {
-          researchTitle: pdfFile.name.replace(/\.pdf$/i, ''),
-          subjectLabel: 'مشروع بحثي',
-          language: 'ar',
-          members: [{ name: currentUser?.fullName || 'طالب 1', subQuestion: '' }],
-        }
+      setExtractedData(finalData);
+      setGroupName(finalData.groupName || '');
+      setMainQuestion(finalData.mainQuestion || '');
+      setMembers(
+        Array.isArray(finalData.members) && finalData.members.length > 0
+          ? finalData.members.slice(0, 5)
+          : [{ name: currentUser?.fullName || '', subQuestion: '' }]
       );
     } catch {
       setErrorMsg('تعذر قراءة ملف PDF، يرجى التأكد من أن الملف سليم والمحاولة مرة أخرى.');
     } finally {
       setAnalyzing(false);
     }
+  };
+
+  const handleAddMember = () => {
+    if (members.length >= 5) return;
+    setMembers((prev) => [...prev, { name: '', subQuestion: '' }]);
+  };
+
+  const handleRemoveMember = (index: number) => {
+    if (members.length <= 1) return;
+    setMembers((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleMemberChange = (index: number, field: keyof MemberItem, value: string) => {
+    setMembers((prev) => prev.map((m, i) => (i === index ? { ...m, [field]: value } : m)));
   };
 
   const handleSubmitOrder = async () => {
@@ -160,6 +196,18 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
     }
     if (!extractedData) {
       setErrorMsg('يرجى تحليل ملف البحث أولاً.');
+      return;
+    }
+
+    const validMembers = members
+      .map((m) => ({
+        name: m.name.trim(),
+        subQuestion: m.subQuestion.trim(),
+      }))
+      .filter((m) => m.name.length > 0);
+
+    if (validMembers.length === 0) {
+      setErrorMsg('يرجى كتابة اسم طالب واحد على الأقل.');
       return;
     }
 
@@ -176,23 +224,19 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
       const primaryTitle = (extractedData.researchTitle || 'استمارة الجلسة الثانية').trim().slice(0, 240);
       const primarySubject = (extractedData.subjectLabel || 'مشروع بحثي').trim().slice(0, 120);
       const primaryLanguage = extractedData.language || 'ar';
-      const studentName = (currentUser?.fullName || extractedData.members?.[0]?.name || 'طالب')
-        .trim()
-        .slice(0, 120);
-      const members =
-        Array.isArray(extractedData.members) && extractedData.members.length > 0
-          ? extractedData.members.slice(0, 5)
-          : [{ name: studentName, subQuestion: '' }];
+      const studentName = (currentUser?.fullName || validMembers[0].name || 'طالب').trim().slice(0, 120);
+      const finalMainQuestion = mainQuestion.trim().slice(0, 500);
+      const finalGroupName = groupName.trim().slice(0, 120);
 
       const item: ResearchOrderItem = {
         subjectId: 'session2',
         subjectLabel: primarySubject,
         language: primaryLanguage,
         researchTitle: primaryTitle,
-        mainQuestion: extractedData.mainQuestion || '',
+        mainQuestion: finalMainQuestion,
       };
 
-      // نفس هيكل الحقول بالضبط اللي في firestoreService.ts (createResearchOrder)
+      // نفس هيكل الحقول بالضبط اللي في firestoreService.ts و firestore.rules
       const cleanedOrder: Record<string, unknown> = {
         id: orderId,
         ownerId: uid,
@@ -213,9 +257,9 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
         primarySubject,
         primaryLanguage,
         items: [item],
-        members,
+        members: validMembers.slice(0, 5),
         sourceOrderId: verifiedOrderId || 'VERIFIED',
-        mainQuestion: extractedData.mainQuestion || '',
+        mainQuestion: finalMainQuestion,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -223,8 +267,8 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
       if (extractedData.teacherName) {
         cleanedOrder.teacherName = extractedData.teacherName.trim().slice(0, 120);
       }
-      if (extractedData.groupName) {
-        cleanedOrder.groupName = extractedData.groupName.trim().slice(0, 120);
+      if (finalGroupName) {
+        cleanedOrder.groupName = finalGroupName;
       }
 
       await setDoc(doc(db, 'orders', orderId), cleanedOrder);
@@ -288,6 +332,9 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
     setPdfFile(null);
     setExtractedData(null);
     setVerifiedOrderId(null);
+    setGroupName('');
+    setMainQuestion('');
+    setMembers([]);
     setErrorMsg('');
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -295,6 +342,8 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
       // ignore
     }
   };
+
+  const totalPagesPreview = 1 + Math.max(1, members.length) * 3;
 
   return (
     <div dir="rtl" className="min-h-[calc(100vh-140px)] bg-[#0B0F17] text-[#F1F5F9] py-10 px-4">
@@ -407,7 +456,7 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
           </div>
         )}
 
-        {/* الحالة 3: تم التحقق — إدخال رقم الهاتف فقط لإرسال الطلب */}
+        {/* الحالة 3: تم التحقق — استكمال بيانات المجموعة والطلاب + إدخال رقم التحويل */}
         {!activeOrderId && extractedData && (
           <div className="space-y-5">
             <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-2.5">
@@ -415,8 +464,93 @@ export default function Session2Page({ currentUser }: Session2PageProps) {
               <div className="text-sm text-emerald-200">
                 <div className="font-bold">تم التحقق من البحث بنجاح!</div>
                 <div className="text-xs text-emerald-300/90 mt-1">
-                  العنوان: {extractedData.researchTitle || '—'} | عدد الطلاب: {extractedData.members?.length || 0}
+                  العنوان: {extractedData.researchTitle || '—'} | سيصدر الملف بـ{' '}
+                  <strong className="text-white">{totalPagesPreview} صفحة</strong> (1 جماعي + {members.length} × 3 فردي)
                 </div>
+              </div>
+            </div>
+
+            {/* بيانات المجموعة والأسئلة (عشان الاستمارة تطلع كاملة لكل الطلاب) */}
+            <div className="p-4 rounded-xl bg-[#0B0F17]/70 border border-white/[0.08] space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-bold text-white">
+                  <Users className="w-4 h-4 text-[#2DD4BF]" />
+                  بيانات المجموعة وأعضاء الفريق ({members.length}/5)
+                </div>
+                {members.length < 5 && (
+                  <button
+                    type="button"
+                    onClick={handleAddMember}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2DD4BF]/15 hover:bg-[#2DD4BF]/25 text-[#2DD4BF] text-xs font-bold transition cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    إضافة طالب
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-[#94A3B8] mb-1">اسم المجموعة</label>
+                  <input
+                    type="text"
+                    value={groupName}
+                    onChange={(e) => setGroupName(e.target.value)}
+                    placeholder="مثال: مجموعة النجاح"
+                    className="w-full px-3 py-2 rounded-xl bg-[#111726] border border-white/[0.12] text-white placeholder-[#64748B] text-xs focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-[#94A3B8] mb-1">السؤال البحثي الرئيسي</label>
+                  <input
+                    type="text"
+                    value={mainQuestion}
+                    onChange={(e) => setMainQuestion(e.target.value)}
+                    placeholder="اكتب السؤال الرئيسي للبحث"
+                    className="w-full px-3 py-2 rounded-xl bg-[#111726] border border-white/[0.12] text-white placeholder-[#64748B] text-xs focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {members.map((member, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-xl bg-[#111726]/90 border border-white/[0.08] space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#2DD4BF]">
+                        الطالب رقم {idx + 1} (3 صفحات فردية)
+                      </span>
+                      {members.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveMember(idx)}
+                          className="text-red-400 hover:text-red-300 transition cursor-pointer"
+                          title="حذف الطالب"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={member.name}
+                        onChange={(e) => handleMemberChange(idx, 'name', e.target.value)}
+                        placeholder={`اسم الطالب ${idx + 1}`}
+                        className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-white/[0.1] text-white placeholder-[#64748B] text-xs focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]"
+                      />
+                      <input
+                        type="text"
+                        value={member.subQuestion}
+                        onChange={(e) => handleMemberChange(idx, 'subQuestion', e.target.value)}
+                        placeholder="السؤال الفرعي المسؤول عنه"
+                        className="w-full px-3 py-2 rounded-lg bg-[#0B0F17] border border-white/[0.1] text-white placeholder-[#64748B] text-xs focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]"
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 

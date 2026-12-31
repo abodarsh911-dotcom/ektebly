@@ -1,6 +1,6 @@
 import { LogOut } from 'lucide-react';
 
-export type ActiveTab = 'single' | 'bundle4' | 'orders' | 'admin';
+export type ActiveTab = 'single' | 'bundle4' | 'session2' | 'orders' | 'admin';
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -14,6 +14,7 @@ export function Navbar({ activeTab, onChangeTab, userName, isAdmin, onSignOut }:
   const navItems: Array<{ id: ActiveTab; label: string }> = [
     { id: 'single', label: 'مادة واحدة' },
     { id: 'bundle4', label: 'باكج البكالوريا (4 مواد)' },
+    { id: 'session2', label: 'الجلسة الثانية (5 ج)' },
     { id: 'orders', label: 'طلباتي' },
   ];
 

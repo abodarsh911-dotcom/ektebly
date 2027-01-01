@@ -71,7 +71,7 @@ export function Navbar({ activeTab, onChangeTab, userName, isAdmin, onSignOut }:
           <button
             type="button"
             onClick={onSignOut}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 md:px-3.5 md:py-1.5 text-xs font-semibold text-[#94A3B8] hover:text-white border border-white/[0.08] hover:border-white/20 hover:bg-white/[0.04] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 md:px-3.5 md:py-1.5 text-xs font-bold bg-[#2DD4BF] hover:bg-[#5EEAD4] text-[#0B0F17] border border-white/20 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>خروج</span>

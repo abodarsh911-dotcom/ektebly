@@ -10,104 +10,12 @@ interface NavbarProps {
   onSignOut: () => void;
 }
 
-function FestiveGarland() {
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-x-0 top-0 h-[68px] md:h-[88px] overflow-visible z-20"
-    >
-      <svg
-        viewBox="0 0 1200 84"
-        preserveAspectRatio="none"
-        className="w-full h-full overflow-visible"
-      >
-        <defs>
-          <filter id="bulbGlow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="2.5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
-        {/* الحبل الأول (نازل بدوارية أعمق وتحت حافة الشريط بسنة) */}
-        <path
-          d="M0,2 Q150,82 300,2 T600,2 T900,2 T1200,2"
-          fill="none"
-          stroke="rgba(255,255,255,0.28)"
-          strokeWidth="1.4"
-        />
-
-        {/* الحبل الثاني (متداخل مع الأول ورايق أكتر) */}
-        <path
-          d="M0,8 Q100,56 200,8 T400,8 T600,8 T800,8 T1000,8 T1200,8"
-          fill="none"
-          stroke="rgba(45,212,191,0.42)"
-          strokeWidth="1.2"
-        />
-
-        {/* مثلثات الزينة الملونة (أعلام) نازلة من الحبل الأول */}
-        {[
-          { x: 40, y: 20, color: '#2DD4BF' },
-          { x: 85, y: 34, color: '#FBBF24' },
-          { x: 135, y: 42, color: '#F472B6' },
-          { x: 185, y: 38, color: '#60A5FA' },
-          { x: 235, y: 24, color: '#34D399' },
-          { x: 340, y: 20, color: '#FBBF24' },
-          { x: 385, y: 34, color: '#2DD4BF' },
-          { x: 435, y: 42, color: '#A78BFA' },
-          { x: 485, y: 38, color: '#F472B6' },
-          { x: 535, y: 24, color: '#60A5FA' },
-          { x: 640, y: 20, color: '#F472B6' },
-          { x: 685, y: 34, color: '#34D399' },
-          { x: 735, y: 42, color: '#FBBF24' },
-          { x: 785, y: 38, color: '#2DD4BF' },
-          { x: 835, y: 24, color: '#A78BFA' },
-          { x: 940, y: 20, color: '#60A5FA' },
-          { x: 985, y: 34, color: '#FBBF24' },
-          { x: 1035, y: 42, color: '#2DD4BF' },
-          { x: 1085, y: 38, color: '#F472B6' },
-          { x: 1135, y: 24, color: '#34D399' },
-        ].map((flag, i) => (
-          <polygon
-            key={`flag-${i}`}
-            points={`${flag.x - 8},${flag.y - 3} ${flag.x + 8},${flag.y - 3} ${flag.x},${flag.y + 15}`}
-            fill={flag.color}
-            opacity="0.9"
-          />
-        ))}
-
-        {/* لمبات مضيئة متلألئة على طول الأحبال */}
-        {[
-          { x: 62, y: 30, color: '#FDE047', delay: '0s' },
-          { x: 150, y: 44, color: '#2DD4BF', delay: '0.4s' },
-          { x: 255, y: 22, color: '#F472B6', delay: '0.8s' },
-          { x: 360, y: 30, color: '#60A5FA', delay: '0.2s' },
-          { x: 450, y: 44, color: '#FDE047', delay: '0.6s' },
-          { x: 555, y: 22, color: '#34D399', delay: '1s' },
-          { x: 660, y: 30, color: '#F472B6', delay: '0.3s' },
-          { x: 750, y: 44, color: '#2DD4BF', delay: '0.7s' },
-          { x: 855, y: 22, color: '#FDE047', delay: '0.1s' },
-          { x: 960, y: 30, color: '#A78BFA', delay: '0.5s' },
-          { x: 1050, y: 44, color: '#F472B6', delay: '0.9s' },
-          { x: 1155, y: 22, color: '#2DD4BF', delay: '0.4s' },
-        ].map((bulb, i) => (
-          <circle
-            key={`bulb-${i}`}
-            cx={bulb.x}
-            cy={bulb.y}
-            r="3.5"
-            fill={bulb.color}
-            filter="url(#bulbGlow)"
-            className="animate-pulse"
-            style={{ animationDelay: bulb.delay }}
-          />
-        ))}
-      </svg>
-    </div>
-  );
-}
+const CHRISTMAS_LIGHTS = [
+  { color: '#EF4444', glow: 'rgba(239,68,68,0.85)', delay: '0s' },
+  { color: '#FBBF24', glow: 'rgba(251,191,36,0.85)', delay: '0.4s' },
+  { color: '#10B981', glow: 'rgba(16,185,129,0.85)', delay: '0.8s' },
+  { color: '#F8FAFC', glow: 'rgba(248,250,252,0.85)', delay: '1.2s' },
+];
 
 export function Navbar({ activeTab, onChangeTab, userName, isAdmin, onSignOut }: NavbarProps) {
   const navItems: Array<{ id: ActiveTab; label: string }> = [
@@ -123,21 +31,69 @@ export function Navbar({ activeTab, onChangeTab, userName, isAdmin, onSignOut }:
   }
 
   return (
-    <header className="sticky top-0 z-40 bg-[#111726]/92 backdrop-blur-md border-b border-white/[0.08] overflow-visible">
-      {/* أحبال الزينة المتدلية بدوارية وتعدي الشريط بسنة */}
-      <FestiveGarland />
+    <header className="sticky top-0 z-40 bg-[#111726]/95 backdrop-blur-md border-b border-white/[0.08]">
+      {/* سلك لمبات كريسماس رقيق ومرتب في أعلى الشريط فقط */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none relative w-full h-[14px] flex items-start justify-around px-3 border-t border-white/15 bg-gradient-to-b from-white/[0.06] to-transparent overflow-hidden"
+      >
+        {/* السلك */}
+        <div className="absolute top-[2px] inset-x-0 h-[1px] bg-white/25" />
 
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-8 h-[56px] md:h-[74px] pt-2 md:pt-2.5 flex items-center justify-between gap-4 sm:gap-8">
-        {/* Zone 1: Brand Wordmark + 2027 Badge + Desktop Nav */}
+        {Array.from({ length: 18 }).map((_, i) => {
+          const light = CHRISTMAS_LIGHTS[i % CHRISTMAS_LIGHTS.length];
+          return (
+            <div
+              key={i}
+              className={`relative flex flex-col items-center ${i % 2 === 1 ? 'hidden sm:flex' : 'flex'}`}
+            >
+              {/* قاعدة اللمبة */}
+              <div className="w-[4px] h-[3px] bg-slate-400/80 rounded-t-[1px]" />
+              {/* اللمبة نفسها */}
+              <div
+                className="w-[6px] h-[8px] rounded-full animate-pulse"
+                style={{
+                  backgroundColor: light.color,
+                  boxShadow: `0 0 8px 1px ${light.glow}`,
+                  animationDelay: light.delay,
+                  animationDuration: '2s',
+                }}
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-8 h-[52px] md:h-[64px] flex items-center justify-between gap-4 sm:gap-8">
+        {/* Zone 1: Brand Wordmark with Santa Hat + Desktop Nav */}
         <div className="flex items-center gap-6 lg:gap-8 min-w-0">
           <button
             type="button"
             onClick={() => onChangeTab('single')}
-            className="flex items-center gap-2 text-xl md:text-2xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer font-[var(--font-display)]"
+            className="relative flex items-center gap-2 text-xl md:text-2xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer font-[var(--font-display)]"
           >
-            <span>اكتب لي</span>
-            <span className="text-[10px] md:text-[11px] font-black px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#FBBF24]/20 to-[#2DD4BF]/20 border border-[#FBBF24]/40 text-[#FCD34D] leading-none">
-              2027 ✨
+            <span className="relative inline-block">
+              اكتب لي
+              {/* طاقية بابا نويل صغيرة فوق اللوجو */}
+              <svg
+                viewBox="0 0 36 28"
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-3.5 -right-2.5 w-6 h-5 rotate-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]"
+              >
+                {/* الجسم الأحمر للطاقية */}
+                <path
+                  d="M4,20 C8,6 22,2 30,10 C25,10 21,13 19,20 Z"
+                  fill="#EF4444"
+                />
+                {/* الفرو الأبيض */}
+                <rect x="2" y="18" width="21" height="5" rx="2.5" fill="#F8FAFC" />
+                {/* الكورة البيضاء */}
+                <circle cx="30" cy="11" r="3" fill="#F8FAFC" />
+              </svg>
+            </span>
+
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-red-500/15 border border-red-400/30 text-red-200 leading-none">
+              2027 🎄
             </span>
           </button>
 
@@ -157,7 +113,7 @@ export function Navbar({ activeTab, onChangeTab, userName, isAdmin, onSignOut }:
                 >
                   {item.label}
                   {active && (
-                    <span className="absolute right-0 left-0 -bottom-[17px] h-[2px] bg-[#2DD4BF] shadow-[0_0_10px_#2DD4BF]" />
+                    <span className="absolute right-0 left-0 -bottom-[14px] h-[2px] bg-[#2DD4BF] shadow-[0_0_10px_#2DD4BF]" />
                   )}
                 </button>
               );

@@ -8,6 +8,7 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
+import { FileText, FileUp, Layers, PackageCheck, ShieldCheck } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginScreen } from './components/LoginScreen';
@@ -212,6 +213,14 @@ export default function App() {
     : firebaseUser?.email || phoneUser?.phone || '';
   const activeUid = firebaseUser?.uid || phoneUser?.uid || '';
 
+  const mobileTabs: Array<{ id: ActiveTab; label: string; icon: typeof FileText }> = [
+    { id: 'single', label: 'مادة', icon: FileText },
+    { id: 'bundle4', label: 'البكالوريا', icon: Layers },
+    { id: 'session2', label: 'جلسة 2', icon: FileUp },
+    { id: 'orders', label: 'طلباتي', icon: PackageCheck },
+    ...(isAdmin ? [{ id: 'admin' as ActiveTab, label: 'التحكم', icon: ShieldCheck }] : []),
+  ];
+
   if (!authReady) {
     return (
       <div dir="rtl" className="min-h-screen bg-[#0B0F17] flex items-center justify-center">
@@ -243,7 +252,7 @@ export default function App() {
               onSignOut={() => void handleSignOut()}
             />
 
-            <main className="flex-1 pb-20">
+            <main className="flex-1 pb-24 md:pb-20">
               {activeTab === 'single' && (
                 <OrderBuilder
                   packageType="single"
@@ -299,12 +308,41 @@ export default function App() {
               )}
             </main>
 
-            <footer className="border-t border-white/[0.08] bg-[#111726]/60">
+            <footer className="border-t border-white/[0.08] bg-[#111726]/60 pb-20 md:pb-0">
               <div className="max-w-7xl mx-auto px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
                 <span>اكتب لي — منصة أبحاث البكالوريا المصرية</span>
                 <span className="font-mono tabular-nums">الدعم الفني المباشر: 01278587614</span>
               </div>
             </footer>
+
+            {/* Mobile Bottom Navigation Bar */}
+            <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#111726]/95 backdrop-blur-md border-t border-white/[0.1] px-2 py-2">
+              <div className="flex items-center justify-around gap-1">
+                {mobileTabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const isActive = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        if (tab.id === 'admin' && !isAdmin) return;
+                        setActiveTab(tab.id);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className={`flex-1 flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+                        isActive
+                          ? 'text-[#2DD4BF] bg-[#2DD4BF]/10'
+                          : 'text-[#94A3B8] hover:text-white'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
           </>
         )}
 

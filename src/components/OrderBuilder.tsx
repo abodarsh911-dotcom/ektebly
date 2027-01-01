@@ -23,6 +23,7 @@ import {
   getTrackElectiveOptions,
   resolveTrackSubjects,
 } from '../data/curriculum';
+import { getTopicsForOrderSubject, ResearchTopic } from '../data/researchTopics';
 import {
   createResearchOrder,
   fetchPaymentSettings,
@@ -247,6 +248,43 @@ export function OrderBuilder({
         ...(prev[subjectId] || {}),
         [memberId]: value,
       },
+    }));
+  };
+
+  const applyPresetTopic = (sub: SubjectDefinition, topic: ResearchTopic) => {
+    setSubjectDetails((prev) => ({
+      ...prev,
+      [sub.id]: {
+        title: topic.title,
+        mainQuestion: topic.mainQuestion,
+      },
+    }));
+
+    if (isBundle) {
+      setSubjectSubQuestions((prev) => {
+        const nextMap: Record<string, string> = { ...(prev[sub.id] || {}) };
+        members.forEach((m, idx) => {
+          if (topic.subQuestions[idx]) {
+            nextMap[m.id] = topic.subQuestions[idx];
+          }
+        });
+        return { ...prev, [sub.id]: nextMap };
+      });
+    } else {
+      setMembers((prev) =>
+        prev.map((m, idx) => ({
+          ...m,
+          subQuestion: topic.subQuestions[idx] || m.subQuestion,
+        }))
+      );
+    }
+
+    setSuggestErrors((prev) => ({ ...prev, [sub.id]: '' }));
+    setSuggestMsgs((prev) => ({
+      ...prev,
+      [sub.id]: `تم تعبئة العنوان والسؤال الرئيسي والأسئلة الفرعية لموضوع: "${topic.title}".${
+        topic.alert ? ` (تنبيه: ${topic.alert})` : ''
+      }`,
     }));
   };
 
@@ -861,6 +899,47 @@ export function OrderBuilder({
                 لغة الكتابة: {getLanguageDisplayName(primarySubjectObj.language)}
               </span>
             </div>
+
+            {/* اختيار من الموضوعات المعتمدة */}
+            {(() => {
+              const presetTopics = getTopicsForOrderSubject(
+                educationSystem,
+                primarySubjectObj.label,
+                primarySubjectObj.id
+              );
+              if (presetTopics.length === 0) return null;
+
+              return (
+                <div className="p-3.5 rounded-xl border border-[#2DD4BF]/25 bg-[#2DD4BF]/[0.06] space-y-2">
+                  <label className="block text-xs font-bold text-[#2DD4BF]">
+                    اختر من الموضوعات المعتمدة لمادة ({primarySubjectObj.label}) — {presetTopics.length} موضوع
+                  </label>
+                  <select
+                    key={primarySubjectObj.id}
+                    defaultValue=""
+                    onChange={(e) => {
+                      const picked = presetTopics.find((t) => t.id === e.target.value);
+                      if (picked) applyPresetTopic(primarySubjectObj, picked);
+                    }}
+                    dir={primarySubjectObj.direction}
+                    className="w-full px-3.5 py-2.5 text-sm border border-white/[0.12] rounded-lg bg-[#0B0F17] text-white focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]/30 focus:border-[#2DD4BF]"
+                  >
+                    <option value="" disabled>
+                      -- اختر موضوعاً جاهزاً لتعبئة العنوان والأسئلة تلقائياً (أو اكتب يدوياً بالأسفل) --
+                    </option>
+                    {presetTopics.map((topic) => (
+                      <option key={topic.id} value={topic.id}>
+                        {topic.number}. {topic.title}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-[#94A3B8]">
+                    بمجرد الاختيار سيتم ملء عنوان البحث، السؤال الرئيسي، والأسئلة الفرعية للطلاب تلقائياً، ويمكنك التعديل عليها يدوياً بعدها.
+                  </p>
+                </div>
+              );
+            })()}
+
             <div className="grid grid-cols-1 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-[#CBD5E1] mb-1.5">عنوان البحث *</label>
@@ -1230,6 +1309,11 @@ export function OrderBuilder({
                 const dir = getLanguageDirection(sub.language);
                 const unlocked = isBundleSubjectSuggestUnlocked(sub.id);
                 const loading = suggestLoadingId === sub.id;
+                const presetTopics = getTopicsForOrderSubject(
+                  educationSystem,
+                  sub.label,
+                  sub.id
+                );
 
                 return (
                   <div className="bg-[#111726] border border-white/[0.08] rounded-xl p-5 sm:p-6 space-y-5">
@@ -1274,6 +1358,37 @@ export function OrderBuilder({
                     {suggestErrors[sub.id] && (
                       <div className="text-xs text-[#FCD34D] bg-[#F59E0B]/[0.1] border border-[#F59E0B]/30 rounded-lg px-4 py-2.5">
                         {suggestErrors[sub.id]}
+                      </div>
+                    )}
+
+                    {/* اختيار من الموضوعات المعتمدة داخل كل تبويب في الباكج */}
+                    {presetTopics.length > 0 && (
+                      <div className="p-3.5 rounded-xl border border-[#2DD4BF]/25 bg-[#2DD4BF]/[0.06] space-y-2">
+                        <label className="block text-xs font-bold text-[#2DD4BF]">
+                          اختر من الموضوعات المعتمدة لمادة ({sub.label}) — {presetTopics.length} موضوع
+                        </label>
+                        <select
+                          key={sub.id}
+                          defaultValue=""
+                          onChange={(e) => {
+                            const picked = presetTopics.find((t) => t.id === e.target.value);
+                            if (picked) applyPresetTopic(sub, picked);
+                          }}
+                          dir={dir}
+                          className="w-full px-3.5 py-2.5 text-sm border border-white/[0.12] rounded-lg bg-[#0B0F17] text-white focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]/30 focus:border-[#2DD4BF]"
+                        >
+                          <option value="" disabled>
+                            -- اختر موضوعاً جاهزاً لتعبئة العنوان والأسئلة تلقائياً (أو اكتب يدوياً بالأسفل) --
+                          </option>
+                          {presetTopics.map((topic) => (
+                            <option key={topic.id} value={topic.id}>
+                              {topic.number}. {topic.title}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="text-[11px] text-[#94A3B8]">
+                          بمجرد الاختيار سيتم ملء عنوان البحث، السؤال الرئيسي، والأسئلة الفرعية للطلاب تلقائياً لهذه المادة، ويمكنك التعديل عليها يدوياً بعدها.
+                        </p>
                       </div>
                     )}
 

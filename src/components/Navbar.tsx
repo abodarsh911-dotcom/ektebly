@@ -14,12 +14,12 @@ function FestiveGarland() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-x-0 top-0 h-[34px] md:h-[40px] overflow-hidden z-0"
+      className="pointer-events-none absolute inset-x-0 top-0 h-[68px] md:h-[88px] overflow-visible z-20"
     >
       <svg
-        viewBox="0 0 1200 48"
+        viewBox="0 0 1200 84"
         preserveAspectRatio="none"
-        className="w-full h-full"
+        className="w-full h-full overflow-visible"
       >
         <defs>
           <filter id="bulbGlow" x="-50%" y="-50%" width="200%" height="200%">
@@ -31,73 +31,73 @@ function FestiveGarland() {
           </filter>
         </defs>
 
-        {/* الحبل الأول (نازل بدوارية من فوق وطالع تاني) */}
+        {/* الحبل الأول (نازل بدوارية أعمق وتحت حافة الشريط بسنة) */}
         <path
-          d="M0,2 Q150,40 300,2 T600,2 T900,2 T1200,2"
+          d="M0,2 Q150,82 300,2 T600,2 T900,2 T1200,2"
           fill="none"
-          stroke="rgba(255,255,255,0.22)"
-          strokeWidth="1.2"
+          stroke="rgba(255,255,255,0.28)"
+          strokeWidth="1.4"
         />
 
         {/* الحبل الثاني (متداخل مع الأول ورايق أكتر) */}
         <path
-          d="M0,6 Q100,26 200,6 T400,6 T600,6 T800,6 T1000,6 T1200,6"
+          d="M0,8 Q100,56 200,8 T400,8 T600,8 T800,8 T1000,8 T1200,8"
           fill="none"
-          stroke="rgba(45,212,191,0.35)"
-          strokeWidth="1"
+          stroke="rgba(45,212,191,0.42)"
+          strokeWidth="1.2"
         />
 
         {/* مثلثات الزينة الملونة (أعلام) نازلة من الحبل الأول */}
         {[
-          { x: 40, y: 12, color: '#2DD4BF' },
-          { x: 85, y: 18, color: '#FBBF24' },
-          { x: 135, y: 21, color: '#F472B6' },
-          { x: 185, y: 19, color: '#60A5FA' },
-          { x: 235, y: 13, color: '#34D399' },
-          { x: 340, y: 12, color: '#FBBF24' },
-          { x: 385, y: 18, color: '#2DD4BF' },
-          { x: 435, y: 21, color: '#A78BFA' },
-          { x: 485, y: 19, color: '#F472B6' },
-          { x: 535, y: 13, color: '#60A5FA' },
-          { x: 640, y: 12, color: '#F472B6' },
-          { x: 685, y: 18, color: '#34D399' },
-          { x: 735, y: 21, color: '#FBBF24' },
-          { x: 785, y: 19, color: '#2DD4BF' },
-          { x: 835, y: 13, color: '#A78BFA' },
-          { x: 940, y: 12, color: '#60A5FA' },
-          { x: 985, y: 18, color: '#FBBF24' },
-          { x: 1035, y: 21, color: '#2DD4BF' },
-          { x: 1085, y: 19, color: '#F472B6' },
-          { x: 1135, y: 13, color: '#34D399' },
+          { x: 40, y: 20, color: '#2DD4BF' },
+          { x: 85, y: 34, color: '#FBBF24' },
+          { x: 135, y: 42, color: '#F472B6' },
+          { x: 185, y: 38, color: '#60A5FA' },
+          { x: 235, y: 24, color: '#34D399' },
+          { x: 340, y: 20, color: '#FBBF24' },
+          { x: 385, y: 34, color: '#2DD4BF' },
+          { x: 435, y: 42, color: '#A78BFA' },
+          { x: 485, y: 38, color: '#F472B6' },
+          { x: 535, y: 24, color: '#60A5FA' },
+          { x: 640, y: 20, color: '#F472B6' },
+          { x: 685, y: 34, color: '#34D399' },
+          { x: 735, y: 42, color: '#FBBF24' },
+          { x: 785, y: 38, color: '#2DD4BF' },
+          { x: 835, y: 24, color: '#A78BFA' },
+          { x: 940, y: 20, color: '#60A5FA' },
+          { x: 985, y: 34, color: '#FBBF24' },
+          { x: 1035, y: 42, color: '#2DD4BF' },
+          { x: 1085, y: 38, color: '#F472B6' },
+          { x: 1135, y: 24, color: '#34D399' },
         ].map((flag, i) => (
           <polygon
             key={`flag-${i}`}
-            points={`${flag.x - 7},${flag.y - 3} ${flag.x + 7},${flag.y - 3} ${flag.x},${flag.y + 11}`}
+            points={`${flag.x - 8},${flag.y - 3} ${flag.x + 8},${flag.y - 3} ${flag.x},${flag.y + 15}`}
             fill={flag.color}
-            opacity="0.88"
+            opacity="0.9"
           />
         ))}
 
         {/* لمبات مضيئة متلألئة على طول الأحبال */}
         {[
-          { x: 62, y: 16, color: '#FDE047', delay: '0s' },
-          { x: 150, y: 23, color: '#2DD4BF', delay: '0.4s' },
-          { x: 255, y: 12, color: '#F472B6', delay: '0.8s' },
-          { x: 360, y: 16, color: '#60A5FA', delay: '0.2s' },
-          { x: 450, y: 23, color: '#FDE047', delay: '0.6s' },
-          { x: 555, y: 12, color: '#34D399', delay: '1s' },
-          { x: 660, y: 16, color: '#F472B6', delay: '0.3s' },
-          { x: 750, y: 23, color: '#2DD4BF', delay: '0.7s' },
-          { x: 855, y: 12, color: '#FDE047', delay: '0.1s' },
-          { x: 960, y: 16, color: '#A78BFA', delay: '0.5s' },
-          { x: 1050, y: 23, color: '#F472B6', delay: '0.9s' },
-          { x: 1155, y: 12, color: '#2DD4BF', delay: '0.4s' },
+          { x: 62, y: 30, color: '#FDE047', delay: '0s' },
+          { x: 150, y: 44, color: '#2DD4BF', delay: '0.4s' },
+          { x: 255, y: 22, color: '#F472B6', delay: '0.8s' },
+          { x: 360, y: 30, color: '#60A5FA', delay: '0.2s' },
+          { x: 450, y: 44, color: '#FDE047', delay: '0.6s' },
+          { x: 555, y: 22, color: '#34D399', delay: '1s' },
+          { x: 660, y: 30, color: '#F472B6', delay: '0.3s' },
+          { x: 750, y: 44, color: '#2DD4BF', delay: '0.7s' },
+          { x: 855, y: 22, color: '#FDE047', delay: '0.1s' },
+          { x: 960, y: 30, color: '#A78BFA', delay: '0.5s' },
+          { x: 1050, y: 44, color: '#F472B6', delay: '0.9s' },
+          { x: 1155, y: 22, color: '#2DD4BF', delay: '0.4s' },
         ].map((bulb, i) => (
           <circle
             key={`bulb-${i}`}
             cx={bulb.x}
             cy={bulb.y}
-            r="3"
+            r="3.5"
             fill={bulb.color}
             filter="url(#bulbGlow)"
             className="animate-pulse"
@@ -123,8 +123,8 @@ export function Navbar({ activeTab, onChangeTab, userName, isAdmin, onSignOut }:
   }
 
   return (
-    <header className="sticky top-0 z-40 bg-[#111726]/92 backdrop-blur-md border-b border-white/[0.08] overflow-hidden">
-      {/* أحبال الزينة المتدلية بدوارية من فوق */}
+    <header className="sticky top-0 z-40 bg-[#111726]/92 backdrop-blur-md border-b border-white/[0.08] overflow-visible">
+      {/* أحبال الزينة المتدلية بدوارية وتعدي الشريط بسنة */}
       <FestiveGarland />
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-8 h-[56px] md:h-[74px] pt-2 md:pt-2.5 flex items-center justify-between gap-4 sm:gap-8">

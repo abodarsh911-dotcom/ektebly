@@ -10,6 +10,7 @@ import {
 } from 'firebase/auth';
 import { FileText, FileUp, Layers, PackageCheck, ShieldCheck } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
+import { Celebration2027 } from './components/Celebration2027';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginScreen } from './components/LoginScreen';
 import { MyOrders } from './components/MyOrders';
@@ -367,6 +368,9 @@ export default function App() {
 
         {/* Floating WhatsApp Support Button across ALL pages */}
         <WhatsAppButton />
+
+        {/* New Year 2027 Celebration Component */}
+        <Celebration2027 />
       </div>
     </ErrorBoundary>
   );

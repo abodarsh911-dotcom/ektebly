@@ -25,13 +25,13 @@ export function Navbar({ activeTab, onChangeTab, userName, isAdmin, onSignOut }:
 
   return (
     <header className="sticky top-0 z-40 bg-[#111726]/90 backdrop-blur-md border-b border-white/[0.08]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 h-[70px] flex items-center justify-between gap-4 sm:gap-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 h-[52px] md:h-[70px] flex items-center justify-between gap-4 sm:gap-8">
         {/* Zone 1: Brand Wordmark + Desktop Nav */}
         <div className="flex items-center gap-6 lg:gap-8 min-w-0">
           <button
             type="button"
             onClick={() => onChangeTab('single')}
-            className="text-2xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer font-[var(--font-display)]"
+            className="text-xl md:text-2xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer font-[var(--font-display)]"
           >
             اكتب لي
           </button>
@@ -61,7 +61,7 @@ export function Navbar({ activeTab, onChangeTab, userName, isAdmin, onSignOut }:
         </div>
 
         {/* Zone 3: User Tag & Sign Out */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <span
             className="hidden sm:inline-block font-mono text-xs text-[#94A3B8] bg-white/[0.04] border border-white/[0.08] px-3 py-1.5 rounded-md max-w-[160px] truncate"
             title={userName}
@@ -71,34 +71,13 @@ export function Navbar({ activeTab, onChangeTab, userName, isAdmin, onSignOut }:
           <button
             type="button"
             onClick={onSignOut}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#94A3B8] hover:text-white border border-white/[0.08] hover:border-white/20 hover:bg-white/[0.04] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 md:px-3.5 md:py-1.5 text-xs font-semibold text-[#94A3B8] hover:text-white border border-white/[0.08] hover:border-white/20 hover:bg-white/[0.04] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>خروج</span>
           </button>
         </div>
       </div>
-
-      {/* Compact Mobile Navigation Row */}
-      <nav className="md:hidden flex items-center gap-1.5 overflow-x-auto px-3 pb-2.5 pt-1 border-t border-white/[0.06]">
-        {navItems.map((item) => {
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onChangeTab(item.id)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                active
-                  ? 'bg-[#2DD4BF] text-[#0B0F17]'
-                  : 'text-[#94A3B8] hover:bg-white/[0.06] hover:text-white'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </nav>
     </header>
   );
 }

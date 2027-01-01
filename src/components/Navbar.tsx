@@ -10,15 +10,104 @@ interface NavbarProps {
   onSignOut: () => void;
 }
 
-const DECOR_LIGHTS = Array.from({ length: 24 }, (_, i) => {
-  const palette = [
-    'bg-[#2DD4BF] shadow-[0_0_8px_#2DD4BF]',
-    'bg-[#FBBF24] shadow-[0_0_8px_#FBBF24]',
-    'bg-[#F472B6] shadow-[0_0_8px_#F472B6]',
-    'bg-[#60A5FA] shadow-[0_0_8px_#60A5FA]',
-  ];
-  return palette[i % palette.length];
-});
+function FestiveGarland() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-x-0 top-0 h-[34px] md:h-[40px] overflow-hidden z-0"
+    >
+      <svg
+        viewBox="0 0 1200 48"
+        preserveAspectRatio="none"
+        className="w-full h-full"
+      >
+        <defs>
+          <filter id="bulbGlow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        {/* الحبل الأول (نازل بدوارية من فوق وطالع تاني) */}
+        <path
+          d="M0,2 Q150,40 300,2 T600,2 T900,2 T1200,2"
+          fill="none"
+          stroke="rgba(255,255,255,0.22)"
+          strokeWidth="1.2"
+        />
+
+        {/* الحبل الثاني (متداخل مع الأول ورايق أكتر) */}
+        <path
+          d="M0,6 Q100,26 200,6 T400,6 T600,6 T800,6 T1000,6 T1200,6"
+          fill="none"
+          stroke="rgba(45,212,191,0.35)"
+          strokeWidth="1"
+        />
+
+        {/* مثلثات الزينة الملونة (أعلام) نازلة من الحبل الأول */}
+        {[
+          { x: 40, y: 12, color: '#2DD4BF' },
+          { x: 85, y: 18, color: '#FBBF24' },
+          { x: 135, y: 21, color: '#F472B6' },
+          { x: 185, y: 19, color: '#60A5FA' },
+          { x: 235, y: 13, color: '#34D399' },
+          { x: 340, y: 12, color: '#FBBF24' },
+          { x: 385, y: 18, color: '#2DD4BF' },
+          { x: 435, y: 21, color: '#A78BFA' },
+          { x: 485, y: 19, color: '#F472B6' },
+          { x: 535, y: 13, color: '#60A5FA' },
+          { x: 640, y: 12, color: '#F472B6' },
+          { x: 685, y: 18, color: '#34D399' },
+          { x: 735, y: 21, color: '#FBBF24' },
+          { x: 785, y: 19, color: '#2DD4BF' },
+          { x: 835, y: 13, color: '#A78BFA' },
+          { x: 940, y: 12, color: '#60A5FA' },
+          { x: 985, y: 18, color: '#FBBF24' },
+          { x: 1035, y: 21, color: '#2DD4BF' },
+          { x: 1085, y: 19, color: '#F472B6' },
+          { x: 1135, y: 13, color: '#34D399' },
+        ].map((flag, i) => (
+          <polygon
+            key={`flag-${i}`}
+            points={`${flag.x - 7},${flag.y - 3} ${flag.x + 7},${flag.y - 3} ${flag.x},${flag.y + 11}`}
+            fill={flag.color}
+            opacity="0.88"
+          />
+        ))}
+
+        {/* لمبات مضيئة متلألئة على طول الأحبال */}
+        {[
+          { x: 62, y: 16, color: '#FDE047', delay: '0s' },
+          { x: 150, y: 23, color: '#2DD4BF', delay: '0.4s' },
+          { x: 255, y: 12, color: '#F472B6', delay: '0.8s' },
+          { x: 360, y: 16, color: '#60A5FA', delay: '0.2s' },
+          { x: 450, y: 23, color: '#FDE047', delay: '0.6s' },
+          { x: 555, y: 12, color: '#34D399', delay: '1s' },
+          { x: 660, y: 16, color: '#F472B6', delay: '0.3s' },
+          { x: 750, y: 23, color: '#2DD4BF', delay: '0.7s' },
+          { x: 855, y: 12, color: '#FDE047', delay: '0.1s' },
+          { x: 960, y: 16, color: '#A78BFA', delay: '0.5s' },
+          { x: 1050, y: 23, color: '#F472B6', delay: '0.9s' },
+          { x: 1155, y: 12, color: '#2DD4BF', delay: '0.4s' },
+        ].map((bulb, i) => (
+          <circle
+            key={`bulb-${i}`}
+            cx={bulb.x}
+            cy={bulb.y}
+            r="3"
+            fill={bulb.color}
+            filter="url(#bulbGlow)"
+            className="animate-pulse"
+            style={{ animationDelay: bulb.delay }}
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
 
 export function Navbar({ activeTab, onChangeTab, userName, isAdmin, onSignOut }: NavbarProps) {
   const navItems: Array<{ id: ActiveTab; label: string }> = [
@@ -34,22 +123,11 @@ export function Navbar({ activeTab, onChangeTab, userName, isAdmin, onSignOut }:
   }
 
   return (
-    <header className="sticky top-0 z-40 bg-[#111726]/90 backdrop-blur-md border-b border-white/[0.08] overflow-hidden">
-      {/* Top 2027 Festive Garland / Lights */}
-      <div
-        aria-hidden="true"
-        className="relative h-[5px] w-full flex items-center justify-around px-2 bg-gradient-to-r from-[#2DD4BF]/20 via-[#FBBF24]/25 to-[#2DD4BF]/20 border-b border-white/[0.06] pointer-events-none"
-      >
-        {DECOR_LIGHTS.map((colorClass, idx) => (
-          <span
-            key={idx}
-            className={`w-1.5 h-1.5 rounded-full animate-pulse ${colorClass} ${idx % 2 === 1 ? 'hidden sm:inline-block' : ''}`}
-            style={{ animationDelay: `${(idx % 5) * 0.25}s` }}
-          />
-        ))}
-      </div>
+    <header className="sticky top-0 z-40 bg-[#111726]/92 backdrop-blur-md border-b border-white/[0.08] overflow-hidden">
+      {/* أحبال الزينة المتدلية بدوارية من فوق */}
+      <FestiveGarland />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 h-[52px] md:h-[70px] flex items-center justify-between gap-4 sm:gap-8">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-8 h-[56px] md:h-[74px] pt-2 md:pt-2.5 flex items-center justify-between gap-4 sm:gap-8">
         {/* Zone 1: Brand Wordmark + 2027 Badge + Desktop Nav */}
         <div className="flex items-center gap-6 lg:gap-8 min-w-0">
           <button

@@ -21,19 +21,41 @@ export function LoginScreen({ onGoogleSignIn, onPhoneAuth, isLoading, errorMsg }
     e.preventDefault();
     setLocalError('');
     const normalizedPhone = phone.replace(/\s+/g, '');
-    if (mode === 'register' && fullName.trim().length < 2) {
-      setLocalError('يرجى إدخال الاسم الكامل بشكل صحيح.');
-      return;
+    const normalizedName = fullName.replace(/\s+/g, ' ').trim();
+
+    if (mode === 'register') {
+      const nameParts = normalizedName.split(' ').filter(Boolean);
+      const onlyLettersRegex = /^[\u0600-\u06FFa-zA-Z\s]+$/;
+
+      if (
+        !onlyLettersRegex.test(normalizedName) ||
+        nameParts.length < 3 ||
+        nameParts.some((p) => p.length < 2)
+      ) {
+        setLocalError('يرجى إدخال الاسم ثلاثياً بالحروف فقط وبدون أرقام (مثال: أحمد محمد حسن).');
+        return;
+      }
     }
+
     if (!/^01[0125]\d{8}$/.test(normalizedPhone)) {
-      setLocalError('يرجى إدخال رقم هاتف مصري صحيح مكون من 11 رقماً ويبدأ بـ 01.');
+      setLocalError('يرجى إدخال رقم هاتف مصري صحيح مكون من 11 رقماً ويبدأ بـ 010 أو 011 أو 012 أو 015.');
       return;
     }
-    if (password.length < 6) {
-      setLocalError('كلمة المرور يجب ألا تقل عن 6 أحرف أو أرقام.');
+
+    if (mode === 'register') {
+      const hasLetter = /[a-zA-Z\u0600-\u06FF]/.test(password);
+      const hasNumber = /\d/.test(password);
+
+      if (password.length < 8 || !hasLetter || !hasNumber) {
+        setLocalError('كلمة المرور يجب ألا تقل عن 8 خانات، وتحتوي على حروف وأرقام معاً.');
+        return;
+      }
+    } else if (password.length < 6) {
+      setLocalError('كلمة المرور غير صحيحة.');
       return;
     }
-    await onPhoneAuth(mode, { fullName: fullName.trim(), phone: normalizedPhone, password });
+
+    await onPhoneAuth(mode, { fullName: normalizedName, phone: normalizedPhone, password });
   };
 
   const displayError = localError || errorMsg;
@@ -128,7 +150,7 @@ export function LoginScreen({ onGoogleSignIn, onPhoneAuth, isLoading, errorMsg }
             {mode === 'register' && (
               <div>
                 <label className="block text-xs font-semibold text-[#94A3B8] mb-1.5">
-                  الاسم الكامل
+                  الاسم الثلاثي (مطلوب بدون أرقام)
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-[#94A3B8] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -136,7 +158,11 @@ export function LoginScreen({ onGoogleSignIn, onPhoneAuth, isLoading, errorMsg }
                     type="text"
                     required
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    onChange={(e) => {
+                      const cleanVal = e.target.value.replace(/[^\u0600-\u06FFa-zA-Z\s]/g, '');
+                      setFullName(cleanVal);
+                      if (localError) setLocalError('');
+                    }}
                     placeholder="مثال: أحمد محمد حسن"
                     className="w-full pr-10 pl-3 py-2.5 text-sm border border-white/[0.1] rounded-lg bg-[#0B0F17] text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]/25 focus:border-[#2DD4BF]"
                   />
@@ -154,8 +180,15 @@ export function LoginScreen({ onGoogleSignIn, onPhoneAuth, isLoading, errorMsg }
                   type="tel"
                   required
                   dir="ltr"
+                  maxLength={11}
+                  inputMode="numeric"
+                  pattern="^01[0125][0-9]{8}$"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => {
+                    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 11);
+                    setPhone(digitsOnly);
+                    if (localError) setLocalError('');
+                  }}
                   placeholder="01XXXXXXXXX"
                   className="w-full pr-10 pl-3 py-2.5 text-sm border border-white/[0.1] rounded-lg bg-[#0B0F17] text-[#F1F5F9] placeholder:text-[#64748B] text-right font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]/25 focus:border-[#2DD4BF]"
                 />
@@ -164,7 +197,7 @@ export function LoginScreen({ onGoogleSignIn, onPhoneAuth, isLoading, errorMsg }
 
             <div>
               <label className="block text-xs font-semibold text-[#94A3B8] mb-1.5">
-                كلمة المرور
+                كلمة المرور {mode === 'register' && <span className="text-[11px] font-normal">(8 خانات: حروف وأرقام)</span>}
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#94A3B8] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -173,7 +206,10 @@ export function LoginScreen({ onGoogleSignIn, onPhoneAuth, isLoading, errorMsg }
                   required
                   dir="ltr"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (localError) setLocalError('');
+                  }}
                   placeholder="••••••••"
                   className="w-full pr-10 pl-10 py-2.5 text-sm border border-white/[0.1] rounded-lg bg-[#0B0F17] text-[#F1F5F9] placeholder:text-[#64748B] text-right focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]/25 focus:border-[#2DD4BF]"
                 />

@@ -1867,7 +1867,7 @@ export const RESEARCH_DATA_BY_TRACK: Record<SchoolTrack, SubjectData[]> = {
 };
 
 // ============================================================================
-// خامساً: دالة الربط مع OrderBuilder.tsx
+// خامساً: دالة الربط مع OrderBuilder.tsx (مُحدثة لدعم اللغات الأجنبية)
 // ============================================================================
 export function getTopicsForOrderSubject(
   educationSystem: 'governmental' | 'languages',
@@ -1877,15 +1877,74 @@ export function getTopicsForOrderSubject(
   const track: SchoolTrack = educationSystem === 'languages' ? 'languages' : 'gov';
   const list = RESEARCH_DATA_BY_TRACK[track];
 
-  const normalizedLabel = subjectLabel.trim().toLowerCase();
-  const normalizedId = (subjectId || '').trim().toLowerCase();
+  const label = subjectLabel.trim().toLowerCase();
+  const id = (subjectId || '').trim().toLowerCase();
 
+  // 1. مطابقة ذكية للغات الأجنبية (سواء الاسم بالعربي أو بلغة المادة أو بالـ id)
+  let mappedId: string | null = null;
+
+  if (
+    id === 'lang_en' ||
+    id === 'english' ||
+    label.includes('english') ||
+    label.includes('الإنجليزية') ||
+    label.includes('الانجليزية')
+  ) {
+    mappedId = label.includes('ثانية') || label.includes('second') || id.includes('2')
+      ? 'english-2'
+      : 'english';
+  } else if (
+    id === 'lang_fr' ||
+    id === 'french' ||
+    label.includes('français') ||
+    label.includes('francais') ||
+    label.includes('french') ||
+    label.includes('الفرنسية')
+  ) {
+    mappedId = 'french';
+  } else if (
+    id === 'lang_de' ||
+    id === 'german' ||
+    label.includes('deutsch') ||
+    label.includes('german') ||
+    label.includes('الألمانية') ||
+    label.includes('الالمانية')
+  ) {
+    mappedId = 'german';
+  } else if (
+    id === 'lang_it' ||
+    id === 'italian' ||
+    label.includes('italiana') ||
+    label.includes('italiano') ||
+    label.includes('italian') ||
+    label.includes('الإيطالية') ||
+    label.includes('الايطالية')
+  ) {
+    mappedId = 'italian';
+  } else if (
+    id === 'lang_es' ||
+    id === 'spanish' ||
+    label.includes('español') ||
+    label.includes('espanol') ||
+    label.includes('spanish') ||
+    label.includes('الإسبانية') ||
+    label.includes('الاسبانية')
+  ) {
+    mappedId = 'spanish';
+  }
+
+  if (mappedId) {
+    const langMatch = list.find((s) => s.id === mappedId);
+    if (langMatch) return langMatch.topics;
+  }
+
+  // 2. المطابقة العادية لباقي المواد (العربي، التاريخ، علم النفس، الفيزياء، الكيمياء، إلخ)
   const found = list.find(
     (s) =>
-      s.name.trim().toLowerCase() === normalizedLabel ||
-      s.id.toLowerCase() === normalizedId ||
-      normalizedLabel.includes(s.name.trim().toLowerCase()) ||
-      s.name.trim().toLowerCase().includes(normalizedLabel)
+      s.name.trim().toLowerCase() === label ||
+      s.id.toLowerCase() === id ||
+      label.includes(s.name.trim().toLowerCase()) ||
+      s.name.trim().toLowerCase().includes(label)
   );
 
   return found?.topics || [];

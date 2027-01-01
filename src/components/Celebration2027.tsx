@@ -107,21 +107,7 @@ export function Celebration2027() {
     particlesRef.current = [...particlesRef.current, ...extra];
   };
 
-  if (!isOpen) {
-    return (
-      <button
-        onClick={() => {
-          setIsOpen(true);
-          setTimeout(burstConfetti, 300);
-        }}
-        className="fixed bottom-24 right-4 md:bottom-20 md:right-6 z-50 flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-amber-500 to-teal-500 text-[#0B0F17] hover:scale-105 active:scale-95 text-xs font-black rounded-full shadow-lg transition-all cursor-pointer border border-white/20 animate-bounce"
-        title="احتفل بـ 2027 🎉"
-      >
-        <Sparkles className="w-3.5 h-3.5 animate-pulse" />
-        <span>2027 🎉</span>
-      </button>
-    );
-  }
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0F17]/85 backdrop-blur-md">

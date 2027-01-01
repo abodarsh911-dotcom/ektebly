@@ -113,17 +113,36 @@ export default function App() {
     const password = payload.password;
 
     if (!EGYPT_PHONE_REGEX.test(cleanPhone)) {
-      setAuthError('يرجى إدخال رقم هاتف مصري صحيح يبدأ بـ 01.');
+      setAuthError('يرجى إدخال رقم هاتف مصري صحيح يبدأ بـ 010 أو 011 أو 012 أو 015 ومكون من 11 رقم.');
       setAuthLoading(false);
       return;
     }
-    if (mode === 'register' && cleanName.length < 2) {
-      setAuthError('يرجى إدخال الاسم الكامل (حرفين على الأقل).');
-      setAuthLoading(false);
-      return;
+    if (mode === 'register') {
+      const normalizedName = cleanName.replace(/\s+/g, ' ').trim();
+      const nameParts = normalizedName.split(' ').filter(Boolean);
+      const onlyLettersRegex = /^[\u0600-\u06FFa-zA-Z\s]+$/;
+
+      if (
+        !onlyLettersRegex.test(normalizedName) ||
+        nameParts.length < 3 ||
+        nameParts.some((p) => p.length < 2)
+      ) {
+        setAuthError('يرجى إدخال الاسم ثلاثياً بالحروف فقط وبدون أرقام (مثال: أحمد محمد حسن).');
+        setAuthLoading(false);
+        return;
+      }
     }
-    if (password.length < 6) {
-      setAuthError('كلمة المرور يجب أن لا تقل عن 6 أحرف أو أرقام.');
+    if (mode === 'register') {
+      const hasLetter = /[a-zA-Z\u0600-\u06FF]/.test(password);
+      const hasNumber = /\d/.test(password);
+
+      if (password.length < 8 || !hasLetter || !hasNumber) {
+        setAuthError('كلمة المرور يجب أن لا تقل عن 8 خانات، وتحتوي على حروف وأرقام معاً.');
+        setAuthLoading(false);
+        return;
+      }
+    } else if (password.length < 6) {
+      setAuthError('كلمة المرور غير صحيحة.');
       setAuthLoading(false);
       return;
     }

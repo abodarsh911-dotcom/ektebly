@@ -13,6 +13,8 @@ import {
   Square,
   Terminal,
 } from 'lucide-react';
+import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 
 type PackageId = 'g1_js' | 'g2_js' | 'g2_python' | 'g2_spx' | 'g2_all';
 type TrackId = 'javascript_ar' | 'python_short_ar' | 'spx';
@@ -140,26 +142,32 @@ export function QureoSolver() {
       return;
     }
 
-    // 1. التحقق من كود التفعيل أولاً
+    // 1. التحقق من كود التفعيل وتفعيله مباشرةً من Firestore
     setLoadingStep('جاري التحقق من كود التفعيل...');
     try {
-      const verifyRes = await fetch('/api/codes/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: cleanCode,
-          packageId: selectedPkgId,
-          studentId: studentId.trim(),
-        }),
+      const codeRef = doc(db, 'activation_codes', cleanCode);
+      await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(codeRef);
+        if (!snap.exists()) {
+          throw new Error('كود التفعيل غير صحيح أو غير موجود.');
+        }
+        const data = snap.data() || {};
+        if (data.used) {
+          throw new Error('هذا الكود تم استخدامه مسبقاً.');
+        }
+        if (data.packageId !== selectedPkgId) {
+          throw new Error('هذا الكود مخصص لباقة مختلفة، يرجى اختيار الباقة المطابقة للكود.');
+        }
+        transaction.update(codeRef, {
+          used: true,
+          usedByStudentId: studentId.trim(),
+          usedAt: serverTimestamp(),
+        });
       });
-      const verifyData = await verifyRes.json();
-      if (!verifyRes.ok || !verifyData.ok) {
-        setErrorMsg(verifyData.error || 'كود التفعيل غير صالح.');
-        setLoadingStep('');
-        return;
-      }
-    } catch {
-      setErrorMsg('تعذر التحقق من الكود حالياً، حاول مرة أخرى.');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'تعذر التحقق من الكود حالياً، حاول مرة أخرى.'
+      );
       setLoadingStep('');
       return;
     }

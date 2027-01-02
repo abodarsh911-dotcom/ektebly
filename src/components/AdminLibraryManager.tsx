@@ -23,9 +23,36 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
 import { db } from '../lib/firebase';
 import { LibraryBook, LibraryOrder } from '../types';
+
+const SUPABASE_URL = 'https://vuxgygafchfuusrgznvv.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_d_jAfyDenQRFuCX5aety2g_rIrn5uRh';
+const SUPABASE_BUCKET = 'library';
+
+async function uploadToSupabase(file: File, folder: 'pdfs' | 'covers'): Promise<string> {
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const filePath = `${folder}/${Date.now()}_${safeName}`;
+  const uploadUrl = `${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${filePath}`;
+
+  const res = await fetch(uploadUrl, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+      'Content-Type': file.type || (folder === 'pdfs' ? 'application/pdf' : 'image/jpeg'),
+      'x-upsert': 'true',
+    },
+    body: file,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(errText || `HTTP ${res.status}`);
+  }
+
+  return `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${filePath}`;
+}
 
 export function AdminLibraryManager() {
   const [books, setBooks] = useState<LibraryBook[]>([]);
@@ -62,6 +89,7 @@ export function AdminLibraryManager() {
           ...(d.data() as Omit<LibraryOrder, 'id'>),
         }))
       );
+      setMsg(null);
     } catch {
       setMsg({
         type: 'err',
@@ -91,22 +119,15 @@ export function AdminLibraryManager() {
 
     setSaving(true);
     try {
-      const storage = getStorage();
-      const timestamp = Date.now();
-
-      // 1. رفع ملف الـ PDF
+      // 1. رفع ملف الـ PDF على Supabase
       setUploadStatus('جاري رفع ملف الـ PDF...');
-      const pdfRef = ref(storage, `library/pdfs/${timestamp}_${pdfFile.name}`);
-      await uploadBytes(pdfRef, pdfFile);
-      const pdfUrl = await getDownloadURL(pdfRef);
+      const pdfUrl = await uploadToSupabase(pdfFile, 'pdfs');
 
       // 2. رفع صورة الغلاف لو المستخدم اختارها
       let coverUrl = '';
       if (coverFile) {
         setUploadStatus('جاري رفع صورة الغلاف...');
-        const coverRef = ref(storage, `library/covers/${timestamp}_${coverFile.name}`);
-        await uploadBytes(coverRef, coverFile);
-        coverUrl = await getDownloadURL(coverRef);
+        coverUrl = await uploadToSupabase(coverFile, 'covers');
       }
 
       // 3. حفظ بيانات الكتاب في Firestore
@@ -144,7 +165,7 @@ export function AdminLibraryManager() {
         text:
           err instanceof Error
             ? `فشل رفع الكتاب: ${err.message}`
-            : 'فشل رفع الكتاب، تأكد من تفعيل Firebase Storage وصلاحياته.',
+            : 'فشل رفع الكتاب على Supabase، تأكد من صلاحيات bucket library.',
       });
     } finally {
       setSaving(false);
@@ -227,7 +248,7 @@ export function AdminLibraryManager() {
           </div>
         )}
 
-        {/* فورم إضافة كتاب جديد بالرفع المباشر */}
+        {/* فورم إضافة كتاب جديد بالرفع المباشر على Supabase */}
         <form onSubmit={handleAddBook} className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
           <div className="sm:col-span-5">
             <label className="block text-xs font-semibold text-[#CBD5E1] mb-1">اسم الكتاب *</label>

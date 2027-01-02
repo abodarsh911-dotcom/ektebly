@@ -61,9 +61,10 @@ export default async function handler(req, res) {
       packageId: data.packageId,
     });
   } catch (err) {
+    console.error('verify error:', err);
     return res.status(500).json({
       ok: false,
-      error: 'تعذر التحقق من الكود حالياً، حاول مرة أخرى.',
+      error: `خطأ في السيرفر: ${err.message || err}`,
     });
   }
 }

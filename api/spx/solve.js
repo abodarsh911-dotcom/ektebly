@@ -110,10 +110,15 @@ export default async function handler(req, res) {
         headers,
         body: JSON.stringify({ login_id: String(loginId).trim(), password: String(password).trim() }),
       });
-
-      if (!loginRes.ok) {
-        return res.status(401).json({ ok: false, error: 'كود الطالب أو كلمة المرور غير صحيحة في SPX.' });
+      
+        if (!loginRes.ok) {
+        const errText = await loginRes.text().catch(() => '');
+        return res.status(401).json({
+          ok: false,
+          error: `فشل الدخول في SPX (Status ${loginRes.status}): ${errText.slice(0, 150) || 'كود الطالب أو كلمة المرور غير صحيحة.'}`,
+        });
       }
+
 
       const body = await loginRes.json();
       let token = body.token || body.data?.token || null;

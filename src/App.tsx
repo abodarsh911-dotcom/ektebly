@@ -8,10 +8,12 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
-import { FileText, FileUp, Layers, PackageCheck, ShieldCheck } from 'lucide-react';
+import { BookOpen, FileText, FileUp, Layers, PackageCheck, ShieldCheck } from 'lucide-react';
+import { AdminLibraryManager } from './components/AdminLibraryManager';
 import { AdminPanel } from './components/AdminPanel';
 import { Celebration2027 } from './components/Celebration2027';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { LibraryPage } from './components/LibraryPage';
 import { LoginScreen } from './components/LoginScreen';
 import { MyOrders } from './components/MyOrders';
 import { ActiveTab, Navbar } from './components/Navbar';
@@ -236,6 +238,7 @@ export default function App() {
   const mobileTabs: Array<{ id: ActiveTab; label: string; icon: typeof FileText }> = [
     { id: 'single', label: 'مادة', icon: FileText },
     { id: 'bundle4', label: 'البكالوريا', icon: Layers },
+    { id: 'library', label: 'المكتبة', icon: BookOpen },
     { id: 'session2', label: 'جلسة 2', icon: FileUp },
     { id: 'orders', label: 'طلباتي', icon: PackageCheck },
     ...(isAdmin ? [{ id: 'admin' as ActiveTab, label: 'التحكم', icon: ShieldCheck }] : []),
@@ -297,6 +300,14 @@ export default function App() {
                 />
               )}
 
+              {activeTab === 'library' && (
+                <LibraryPage
+                  uid={activeUid}
+                  userName={displayName}
+                  userContact={contact}
+                />
+              )}
+
               {activeTab === 'session2' && (
                 <Session2Page
                   currentUser={{
@@ -319,12 +330,15 @@ export default function App() {
               )}
 
               {activeTab === 'admin' && isAdmin && (
-                <AdminPanel
-                  pricingSettings={pricingSettings}
-                  onPricingUpdated={setPricingSettings}
-                  hasCloudAuth={Boolean(firebaseUser)}
-                  onRequireGoogleSync={() => void handleGoogleSignIn()}
-                />
+                <div className="space-y-6">
+                  <AdminLibraryManager />
+                  <AdminPanel
+                    pricingSettings={pricingSettings}
+                    onPricingUpdated={setPricingSettings}
+                    hasCloudAuth={Boolean(firebaseUser)}
+                    onRequireGoogleSync={() => void handleGoogleSignIn()}
+                  />
+                </div>
               )}
             </main>
 

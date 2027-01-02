@@ -128,6 +128,7 @@ export function OrderBuilder({
   const [suggestLoadingId, setSuggestLoadingId] = useState<string | null>(null);
   const [suggestMsgs, setSuggestMsgs] = useState<Record<string, string>>({});
   const [suggestErrors, setSuggestErrors] = useState<Record<string, string>>({});
+  const [presetSelectedMap, setPresetSelectedMap] = useState<Record<string, boolean>>({});
 
   // Submit state
   const [submitting, setSubmitting] = useState(false);
@@ -145,6 +146,7 @@ export function OrderBuilder({
     setSubmitError('');
     setSuggestMsgs({});
     setSuggestErrors({});
+    setPresetSelectedMap({});
   }, [packageType, educationSystem]);
 
   useEffect(() => {
@@ -279,6 +281,7 @@ export function OrderBuilder({
       );
     }
 
+    setPresetSelectedMap((prev) => ({ ...prev, [sub.id]: true }));
     setSuggestErrors((prev) => ({ ...prev, [sub.id]: '' }));
     setSuggestMsgs((prev) => ({
       ...prev,
@@ -936,6 +939,13 @@ export function OrderBuilder({
                   <p className="text-[11px] text-[#94A3B8]">
                     بمجرد الاختيار سيتم ملء عنوان البحث، السؤال الرئيسي، والأسئلة الفرعية للطلاب تلقائياً، ويمكنك التعديل عليها يدوياً بعدها.
                   </p>
+
+                  {presetSelectedMap[primarySubjectObj.id] && (
+                    <div className="mt-2 p-3 rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/[0.12] text-xs text-[#FDE68A] leading-relaxed">
+                      <strong className="font-bold text-[#FBBF24]">⚠️ يرجى التأكد والمراجعة: </strong>
+                      تمت تعبئة الأسئلة الفرعية المسندة للطلاب تلقائياً في الخطوة 04 بالأسفل. يرجى مراجعتها والتأكد من صحتها ومطابقتها لما طلبه المعلم، ويمكنك التعديل عليها يدوياً بحرية قبل الإرسال.
+                    </div>
+                  )}
                 </div>
               );
             })()}
@@ -1389,6 +1399,13 @@ export function OrderBuilder({
                         <p className="text-[11px] text-[#94A3B8]">
                           بمجرد الاختيار سيتم ملء عنوان البحث، السؤال الرئيسي، والأسئلة الفرعية للطلاب تلقائياً لهذه المادة، ويمكنك التعديل عليها يدوياً بعدها.
                         </p>
+
+                        {presetSelectedMap[sub.id] && (
+                          <div className="mt-2 p-3 rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/[0.12] text-xs text-[#FDE68A] leading-relaxed">
+                            <strong className="font-bold text-[#FBBF24]">⚠️ يرجى التأكد والمراجعة: </strong>
+                            تمت تعبئة الأسئلة الفرعية المسندة للطلاب لهذه المادة تلقائياً بالأسفل. يرجى مراجعتها والتأكد من صحتها ومطابقتها لما طلبه المعلم، ويمكنك التعديل عليها يدوياً بحرية قبل الإرسال.
+                          </div>
+                        )}
                       </div>
                     )}
 

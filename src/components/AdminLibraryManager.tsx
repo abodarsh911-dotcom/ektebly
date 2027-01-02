@@ -4,6 +4,8 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  FileUp,
+  Image as ImageIcon,
   Loader2,
   Plus,
   RefreshCw,
@@ -21,6 +23,7 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
+import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
 import { db } from '../lib/firebase';
 import { LibraryBook, LibraryOrder } from '../types';
 
@@ -29,14 +32,15 @@ export function AdminLibraryManager() {
   const [orders, setOrders] = useState<LibraryOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('');
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // فورم إضافة كتاب
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priceEgp, setPriceEgp] = useState<number>(30);
-  const [pdfUrl, setPdfUrl] = useState('');
-  const [coverUrl, setCoverUrl] = useState('');
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
 
   const loadAll = async () => {
     setLoading(true);
@@ -59,7 +63,10 @@ export function AdminLibraryManager() {
         }))
       );
     } catch {
-      setMsg({ type: 'err', text: 'تعذر تحميل بيانات المكتبة من Firestore.' });
+      setMsg({
+        type: 'err',
+        text: 'تعذر تحميل بيانات المكتبة من Firestore. تأكد من عمل Publish لقواعد Firestore الجديدة.',
+      });
     } finally {
       setLoading(false);
     }
@@ -73,30 +80,54 @@ export function AdminLibraryManager() {
     e.preventDefault();
     setMsg(null);
 
-    if (!title.trim() || !pdfUrl.trim()) {
-      setMsg({ type: 'err', text: 'يرجى إدخال اسم الكتاب ورابط ملف الـ PDF.' });
+    if (!title.trim()) {
+      setMsg({ type: 'err', text: 'يرجى إدخال اسم الكتاب.' });
+      return;
+    }
+    if (!pdfFile) {
+      setMsg({ type: 'err', text: 'يرجى اختيار ملف الـ PDF من جهازك.' });
       return;
     }
 
     setSaving(true);
     try {
-      const ref = await addDoc(collection(db, 'library_books'), {
+      const storage = getStorage();
+      const timestamp = Date.now();
+
+      // 1. رفع ملف الـ PDF
+      setUploadStatus('جاري رفع ملف الـ PDF...');
+      const pdfRef = ref(storage, `library/pdfs/${timestamp}_${pdfFile.name}`);
+      await uploadBytes(pdfRef, pdfFile);
+      const pdfUrl = await getDownloadURL(pdfRef);
+
+      // 2. رفع صورة الغلاف لو المستخدم اختارها
+      let coverUrl = '';
+      if (coverFile) {
+        setUploadStatus('جاري رفع صورة الغلاف...');
+        const coverRef = ref(storage, `library/covers/${timestamp}_${coverFile.name}`);
+        await uploadBytes(coverRef, coverFile);
+        coverUrl = await getDownloadURL(coverRef);
+      }
+
+      // 3. حفظ بيانات الكتاب في Firestore
+      setUploadStatus('جاري حفظ الكتاب في قاعدة البيانات...');
+      const docRef = await addDoc(collection(db, 'library_books'), {
         title: title.trim(),
         description: description.trim(),
         priceEgp: Math.max(1, Number(priceEgp) || 1),
-        pdfUrl: pdfUrl.trim(),
-        coverUrl: coverUrl.trim(),
+        pdfUrl,
+        coverUrl,
         createdAt: serverTimestamp(),
       });
 
       setBooks((prev) => [
         {
-          id: ref.id,
+          id: docRef.id,
           title: title.trim(),
           description: description.trim(),
           priceEgp: Math.max(1, Number(priceEgp) || 1),
-          pdfUrl: pdfUrl.trim(),
-          coverUrl: coverUrl.trim(),
+          pdfUrl,
+          coverUrl,
         },
         ...prev,
       ]);
@@ -104,13 +135,20 @@ export function AdminLibraryManager() {
       setTitle('');
       setDescription('');
       setPriceEgp(30);
-      setPdfUrl('');
-      setCoverUrl('');
-      setMsg({ type: 'ok', text: 'تم إضافة الكتاب إلى المكتبة بنجاح!' });
-    } catch {
-      setMsg({ type: 'err', text: 'فشل إضافة الكتاب، تأكد من صلاحيات Firestore.' });
+      setPdfFile(null);
+      setCoverFile(null);
+      setMsg({ type: 'ok', text: 'تم رفع الكتاب وإضافته إلى المكتبة بنجاح!' });
+    } catch (err) {
+      setMsg({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? `فشل رفع الكتاب: ${err.message}`
+            : 'فشل رفع الكتاب، تأكد من تفعيل Firebase Storage وصلاحياته.',
+      });
     } finally {
       setSaving(false);
+      setUploadStatus('');
     }
   };
 
@@ -189,7 +227,7 @@ export function AdminLibraryManager() {
           </div>
         )}
 
-        {/* فورم إضافة كتاب جديد */}
+        {/* فورم إضافة كتاب جديد بالرفع المباشر */}
         <form onSubmit={handleAddBook} className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
           <div className="sm:col-span-5">
             <label className="block text-xs font-semibold text-[#CBD5E1] mb-1">اسم الكتاب *</label>
@@ -199,7 +237,7 @@ export function AdminLibraryManager() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="مثال: ملخص الفيزياء النهائي"
-              className="w-full px-3.5 py-2 text-sm bg-[#0B0F17] text-white border border-white/[0.12] rounded-xl focus:outline-none focus:border-[#2DD4BF]"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#0B0F17] text-white border border-white/[0.12] rounded-xl focus:outline-none focus:border-[#2DD4BF]"
             />
           </div>
 
@@ -211,33 +249,46 @@ export function AdminLibraryManager() {
               required
               value={priceEgp}
               onChange={(e) => setPriceEgp(Number(e.target.value))}
-              className="w-full px-3.5 py-2 text-sm bg-[#0B0F17] text-white border border-white/[0.12] rounded-xl tabular-nums focus:outline-none focus:border-[#2DD4BF]"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#0B0F17] text-white border border-white/[0.12] rounded-xl tabular-nums focus:outline-none focus:border-[#2DD4BF]"
             />
           </div>
 
           <div className="sm:col-span-5">
-            <label className="block text-xs font-semibold text-[#CBD5E1] mb-1">رابط ملف PDF *</label>
-            <input
-              type="url"
-              required
-              dir="ltr"
-              value={pdfUrl}
-              onChange={(e) => setPdfUrl(e.target.value)}
-              placeholder="https://drive.google.com/..."
-              className="w-full px-3.5 py-2 text-sm font-mono bg-[#0B0F17] text-white border border-white/[0.12] rounded-xl focus:outline-none focus:border-[#2DD4BF]"
-            />
+            <label className="block text-xs font-semibold text-[#CBD5E1] mb-1">رفع ملف PDF *</label>
+            <label className="w-full px-3.5 py-2.5 text-sm bg-[#0B0F17] text-[#CBD5E1] border border-dashed border-white/[0.2] hover:border-[#2DD4BF] rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors">
+              <span className="inline-flex items-center gap-2 truncate">
+                <FileUp className="w-4 h-4 text-[#2DD4BF] shrink-0" />
+                <span className="truncate text-xs">
+                  {pdfFile ? pdfFile.name : 'اضغط لاختيار ملف الـ PDF من جهازك'}
+                </span>
+              </span>
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                className="hidden"
+                onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
+              />
+            </label>
           </div>
 
           <div className="sm:col-span-5">
-            <label className="block text-xs font-semibold text-[#CBD5E1] mb-1">رابط صورة الغلاف (اختياري)</label>
-            <input
-              type="url"
-              dir="ltr"
-              value={coverUrl}
-              onChange={(e) => setCoverUrl(e.target.value)}
-              placeholder="https://.../cover.jpg"
-              className="w-full px-3.5 py-2 text-sm font-mono bg-[#0B0F17] text-white border border-white/[0.12] rounded-xl focus:outline-none focus:border-[#2DD4BF]"
-            />
+            <label className="block text-xs font-semibold text-[#CBD5E1] mb-1">
+              صورة الغلاف (اختياري)
+            </label>
+            <label className="w-full px-3.5 py-2.5 text-sm bg-[#0B0F17] text-[#CBD5E1] border border-dashed border-white/[0.2] hover:border-[#2DD4BF] rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors">
+              <span className="inline-flex items-center gap-2 truncate">
+                <ImageIcon className="w-4 h-4 text-[#2DD4BF] shrink-0" />
+                <span className="truncate text-xs">
+                  {coverFile ? coverFile.name : 'اضغط لاختيار صورة الغلاف (اختياري)'}
+                </span>
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => setCoverFile(e.target.files?.[0] || null)}
+              />
+            </label>
           </div>
 
           <div className="sm:col-span-4">
@@ -247,7 +298,7 @@ export function AdminLibraryManager() {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="عدد الصفحات أو محتوى الكتاب..."
-              className="w-full px-3.5 py-2 text-sm bg-[#0B0F17] text-white border border-white/[0.12] rounded-xl focus:outline-none focus:border-[#2DD4BF]"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#0B0F17] text-white border border-white/[0.12] rounded-xl focus:outline-none focus:border-[#2DD4BF]"
             />
           </div>
 
@@ -260,7 +311,7 @@ export function AdminLibraryManager() {
               {saving ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>جاري الإضافة...</span>
+                  <span>{uploadStatus || 'جاري الرفع...'}</span>
                 </>
               ) : (
                 <>

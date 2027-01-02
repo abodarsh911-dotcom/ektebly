@@ -8,7 +8,7 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
-import { Code2, FileText, FileUp, Layers, PackageCheck, ShieldCheck } from 'lucide-react';
+import { FileText, FileUp, Layers, PackageCheck, ShieldCheck } from 'lucide-react';
 import { AdminCodesGenerator } from './components/AdminCodesGenerator';
 import { AdminPanel } from './components/AdminPanel';
 import { Celebration2027 } from './components/Celebration2027';
@@ -17,7 +17,6 @@ import { LoginScreen } from './components/LoginScreen';
 import { MyOrders } from './components/MyOrders';
 import { ActiveTab, Navbar } from './components/Navbar';
 import { OrderBuilder } from './components/OrderBuilder';
-import { QureoSolver } from './components/QureoSolver';
 import Session2Page from './components/Session2Page';
 import { WhatsAppButton } from './components/WhatsAppButton';
 import { auth, googleProvider } from './lib/firebase';
@@ -47,7 +46,7 @@ export default function App() {
   const [phoneUser, setPhoneUser] = useState<PhoneSessionUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [activeTab, setActiveTab] = useState<ActiveTab | 'solver'>('single');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('single');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
   const [pricingSettings, setPricingSettings] = useState<PricingSettings>(DEFAULT_PRICING_SETTINGS);
@@ -235,10 +234,9 @@ export default function App() {
     : firebaseUser?.email || phoneUser?.phone || '';
   const activeUid = firebaseUser?.uid || phoneUser?.uid || '';
 
-  const mobileTabs: Array<{ id: ActiveTab | 'solver'; label: string; icon: typeof FileText }> = [
+  const mobileTabs: Array<{ id: ActiveTab; label: string; icon: typeof FileText }> = [
     { id: 'single', label: 'مادة', icon: FileText },
     { id: 'bundle4', label: 'البكالوريا', icon: Layers },
-    { id: 'solver', label: 'المنصات', icon: Code2 },
     { id: 'session2', label: 'جلسة 2', icon: FileUp },
     { id: 'orders', label: 'طلباتي', icon: PackageCheck },
     ...(isAdmin ? [{ id: 'admin' as ActiveTab, label: 'التحكم', icon: ShieldCheck }] : []),
@@ -265,7 +263,7 @@ export default function App() {
         ) : (
           <>
             <Navbar
-              activeTab={activeTab === 'solver' ? 'single' : activeTab}
+              activeTab={activeTab}
               onChangeTab={(tab) => {
                 if (tab === 'admin' && !isAdmin) return;
                 setActiveTab(tab);
@@ -274,30 +272,6 @@ export default function App() {
               isAdmin={isAdmin}
               onSignOut={() => void handleSignOut()}
             />
-
-            {/* زر سريع لحل المنصات (Qureo & SPX) ظاهر على الكمبيوتر والموبايل */}
-            <div className="max-w-7xl w-full mx-auto px-4 sm:px-8 pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#111726]/80 border border-white/[0.08] rounded-xl px-4 py-2.5">
-                <span className="text-xs sm:text-sm text-[#CBD5E1] font-semibold">
-                  جديد: حل تلقائي لمنصة <span className="text-[#2DD4BF]">Qureo</span> و <span className="text-[#2DD4BF]">الثقافة المالية (SPX)</span> بكود التفعيل
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(activeTab === 'solver' ? 'single' : 'solver');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
-                    activeTab === 'solver'
-                      ? 'bg-white/[0.08] text-white border border-white/[0.15]'
-                      : 'bg-[#2DD4BF] hover:bg-[#5EEAD4] text-[#0B0F17]'
-                  }`}
-                >
-                  <Code2 className="w-3.5 h-3.5" />
-                  <span>{activeTab === 'solver' ? 'العودة للطلبات' : 'افتح حل المنصات'}</span>
-                </button>
-              </div>
-            </div>
 
             <main className="flex-1 pb-24 md:pb-20">
               {activeTab === 'single' && (
@@ -323,8 +297,6 @@ export default function App() {
                   onOrderSubmitted={() => setActiveTab('orders')}
                 />
               )}
-
-              {activeTab === 'solver' && <QureoSolver />}
 
               {activeTab === 'session2' && (
                 <Session2Page

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-const BASE = 'https://egy.app.spx-learning-square.com';
+const BASE = 'https://spx-proxy.abodarsh911.workers.dev';
 const SUBJECT = 7;
 
 let studyDataCache = null;

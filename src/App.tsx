@@ -9,7 +9,6 @@ import {
   type User,
 } from 'firebase/auth';
 import { FileText, FileUp, Layers, PackageCheck, ShieldCheck } from 'lucide-react';
-import { AdminCodesGenerator } from './components/AdminCodesGenerator';
 import { AdminPanel } from './components/AdminPanel';
 import { Celebration2027 } from './components/Celebration2027';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -320,17 +319,12 @@ export default function App() {
               )}
 
               {activeTab === 'admin' && isAdmin && (
-                <div className="space-y-8">
-                  <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-6">
-                    <AdminCodesGenerator />
-                  </div>
-                  <AdminPanel
-                    pricingSettings={pricingSettings}
-                    onPricingUpdated={setPricingSettings}
-                    hasCloudAuth={Boolean(firebaseUser)}
-                    onRequireGoogleSync={() => void handleGoogleSignIn()}
-                  />
-                </div>
+                <AdminPanel
+                  pricingSettings={pricingSettings}
+                  onPricingUpdated={setPricingSettings}
+                  hasCloudAuth={Boolean(firebaseUser)}
+                  onRequireGoogleSync={() => void handleGoogleSignIn()}
+                />
               )}
             </main>
 

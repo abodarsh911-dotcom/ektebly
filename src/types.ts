@@ -154,5 +154,33 @@ export const PRICING_TIERS: Record<PackageType, PricingTier> = {
   },
 };
 
+// ===== المكتبة الرقمية =====
+export type LibraryOrderStatus = 'pending' | 'approved' | 'rejected';
+
+export interface LibraryBook {
+  id: string;
+  title: string;
+  description?: string;
+  priceEgp: number;
+  pdfUrl: string;
+  coverUrl?: string;
+  createdAt?: unknown;
+}
+
+export interface LibraryOrder {
+  id: string;
+  bookId: string;
+  bookTitle: string;
+  priceEgp: number;
+  ownerId: string;
+  studentName: string;
+  studentContact?: string;
+  paymentMethod: PaymentMethod;
+  senderPhone: string;
+  status: LibraryOrderStatus;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export const WHATSAPP_SUPPORT_NUMBER = '01278587614';
 export const WHATSAPP_SUPPORT_URL = 'https://wa.me/201278587614';

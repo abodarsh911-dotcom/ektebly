@@ -1,8 +1,12 @@
 import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
+  Bookmark,
+  Check,
   CheckCircle2,
   Code2,
+  Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   KeyRound,
@@ -19,7 +23,7 @@ import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
 type PackageId = 'g1_js' | 'g2_js' | 'g2_python' | 'g2_spx' | 'g2_all';
-type TrackId = 'javascript_ar' | 'python_short_ar' | 'spx';
+type TrackId = 'javascript_ar' | 'python_short_ar';
 type ChapterStatus = 'pending' | 'running' | 'done' | 'already_done' | 'partial' | 'locked' | 'error';
 
 interface ItemState {
@@ -28,7 +32,6 @@ interface ItemState {
   label: string;
   trackLabel: string;
   contentId: TrackId;
-  itemType?: string;
   status: ChapterStatus;
   solved: number;
   total: number;
@@ -78,7 +81,7 @@ const PACKAGES: PackageDef[] = [
     id: 'g2_spx',
     label: 'تانية بكالوريا — الثقافة المالية (SPX)',
     price: 40,
-    summary: 'الدروس والمراجعات والاختبارات',
+    summary: 'الدروس والمراجعات (عبر متصفح الطالب)',
     icon: Landmark,
     usesQureo: false,
     usesSpx: true,
@@ -95,6 +98,68 @@ const PACKAGES: PackageDef[] = [
   },
 ];
 
+const SPX_SCRIPT = `(async () => {
+  const BASE = location.origin;
+  const SUBJECT = 7;
+  const cookieMatch = document.cookie.match(/learning_token=([^;]+)/);
+  const token = cookieMatch ? cookieMatch[1] : (localStorage.getItem('token') || localStorage.getItem('learning_token') || '');
+  const headers = {
+    'accept': 'application/json, text/plain, */*',
+    'content-type': 'application/json',
+    ...(token ? { 'authorization': 'Bearer ' + token } : {})
+  };
+  console.log('جاري جلب منهج الثقافة المالية (SPX)...');
+  const curRes = await fetch(BASE + '/api/v1/subjects/' + SUBJECT + '/curriculum', { headers, credentials: 'include' });
+  if (!curRes.ok) { alert('تأكد إنك مسجل دخول على منصة SPX الأول!'); return; }
+  const curData = await curRes.json();
+  const items = [];
+  for (const unit of (curData.data || [])) {
+    for (const it of (unit.items || [])) {
+      if (!it.is_completed) items.push(it);
+    }
+  }
+  if (!items.length) { alert('كل الدروس محلولة بالفعل!'); return; }
+  let done = 0;
+  for (const item of items) {
+    try {
+      if (item.item_type === 'chapter') {
+        const dRes = await fetch(BASE + '/api/v1/chapters/' + item.id + '/blocks', { headers, credentials: 'include' });
+        if (dRes.ok) {
+          const dJson = await dRes.json();
+          const blocks = dJson.data?.blocks || [];
+          const cleared = new Set(dJson.data?.chapter?.cleared_block_ids || []);
+          for (const q of blocks.filter((b) => b.type === 'question')) {
+            if (cleared.has(q.id)) continue;
+            for (const opt of (q.options || [])) {
+              const ansRes = await fetch(BASE + '/api/v1/chapters/' + item.id + '/answer', {
+                method: 'POST', headers, credentials: 'include',
+                body: JSON.stringify({ block_id: q.id, selected_option_id: opt.id, hint_used: 0 })
+              });
+              if (ansRes.ok) {
+                const ansData = (await ansRes.json()).data || {};
+                if (ansData.is_correct) break;
+                if (ansData.correct_option_id) {
+                  await fetch(BASE + '/api/v1/chapters/' + item.id + '/answer', {
+                    method: 'POST', headers, credentials: 'include',
+                    body: JSON.stringify({ block_id: q.id, selected_option_id: ansData.correct_option_id, hint_used: 0 })
+                  });
+                  break;
+                }
+              }
+            }
+          }
+          await fetch(BASE + '/api/v1/chapters/' + item.id + '/complete', { method: 'POST', headers, credentials: 'include', body: '{}' });
+        }
+      } else if (item.item_type === 'review') {
+        await fetch(BASE + '/api/v1/reviews/' + item.id + '/complete', { method: 'POST', headers, credentials: 'include', body: '{}' });
+      }
+      done++;
+      console.log('(' + done + '/' + items.length + ') تم: ' + (item.title || item.id));
+    } catch (e) { console.error(e); }
+  }
+  alert('تم إنهاء ' + done + ' عنصر! اعمل Refresh للصفحة.');
+})();`;
+
 export function QureoSolver() {
   const [selectedPkgId, setSelectedPkgId] = useState<PackageId>('g2_all');
   const [activationCode, setActivationCode] = useState('');
@@ -108,6 +173,9 @@ export function QureoSolver() {
   const [errorMsg, setErrorMsg] = useState('');
   const [items, setItems] = useState<ItemState[]>([]);
   const [currentIdx, setCurrentIdx] = useState<number | null>(null);
+
+  const [showSpxPanel, setShowSpxPanel] = useState(false);
+  const [copiedSpx, setCopiedSpx] = useState(false);
 
   const pausedRef = useRef(false);
   const stoppedRef = useRef(false);
@@ -131,17 +199,28 @@ export function QureoSolver() {
     }
   };
 
+  const handleCopySpx = async () => {
+    try {
+      await navigator.clipboard.writeText(SPX_SCRIPT);
+      setCopiedSpx(true);
+      setTimeout(() => setCopiedSpx(false), 2500);
+    } catch {
+      setErrorMsg('تعذر النسخ التلقائي، حدد الكود وانسخه يدوياً.');
+    }
+  };
+
   const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setShowSpxPanel(false);
 
     const cleanCode = activationCode.trim().toUpperCase();
     if (!cleanCode) {
       setErrorMsg('يرجى إدخال كود التفعيل.');
       return;
     }
-    if (!studentId.trim() || !password.trim()) {
-      setErrorMsg('يرجى إدخال كود الطالب وكلمة المرور.');
+    if (pkg.usesQureo && (!studentId.trim() || !password.trim())) {
+      setErrorMsg('يرجى إدخال كود الطالب وكلمة المرور لمنصة Qureo.');
       return;
     }
 
@@ -163,7 +242,7 @@ export function QureoSolver() {
         }
         transaction.update(codeRef, {
           used: true,
-          usedByStudentId: studentId.trim(),
+          usedByStudentId: studentId.trim() || 'SPX_BROWSER',
           usedAt: serverTimestamp(),
         });
       });
@@ -175,81 +254,53 @@ export function QureoSolver() {
       return;
     }
 
-    let qureoToken = '';
-    let spxToken = '';
-    const queue: ItemState[] = [];
-
-    // 2. تسجيل دخول Qureo لو الباقة فيها JS أو Python
-    if (pkg.usesQureo) {
-      setLoadingStep('جاري تسجيل الدخول لمنصة Qureo...');
-      try {
-        const res = await fetch('/api/qureo/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ studentId: studentId.trim(), password: password.trim() }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok || !data.token) {
-          setErrorMsg(data.error || 'بيانات الدخول غير صحيحة لمنصة Qureo.');
-          setLoadingStep('');
-          return;
-        }
-        qureoToken = data.token;
-      } catch {
-        setErrorMsg('تعذر الاتصال بمنصة Qureo.');
-        setLoadingStep('');
-        return;
-      }
-
-      if (pkg.id === 'g1_js') {
-        for (let i = 0; i < 42; i++) {
-          queue.push({ index: i + 1, id: 90001 + i, label: `JS · ${i + 1}`, trackLabel: 'JS', contentId: 'javascript_ar', status: 'pending', solved: 0, total: 0 });
-        }
-      } else if (pkg.id === 'g2_python' || pkg.id === 'g2_all') {
-        for (let i = 0; i < 25; i++) {
-          queue.push({ index: i + 1, id: 511001 + i, label: `Python · ${i + 1}`, trackLabel: 'Python', contentId: 'python_short_ar', status: 'pending', solved: 0, total: 0 });
-        }
-      }
-      if (pkg.id === 'g2_js' || pkg.id === 'g2_all') {
-        for (let i = 0; i < 54; i++) {
-          queue.push({ index: i + 1, id: 90001 + i, label: `JS · ${i + 1}`, trackLabel: 'JS', contentId: 'javascript_ar', status: 'pending', solved: 0, total: 0 });
-        }
-      }
+    // إظهار لوحة SPX (السكريبت) لو الباقة فيها الثقافة المالية
+    if (pkg.usesSpx) {
+      setShowSpxPanel(true);
     }
 
-    // 3. تسجيل دخول SPX لو الباقة فيها الثقافة المالية
-    if (pkg.usesSpx) {
-      setLoadingStep('جاري تسجيل الدخول لمنصة الثقافة المالية (SPX)...');
-      try {
-        const res = await fetch('/api/spx/solve', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'init', loginId: studentId.trim(), password: password.trim() }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok || !data.token) {
-          setErrorMsg(data.error || 'بيانات الدخول غير صحيحة لمنصة الثقافة المالية.');
-          setLoadingStep('');
-          return;
-        }
-        spxToken = data.token;
-        (data.items || []).forEach((it: { id: number; title: string; item_type: string; is_completed: boolean }, idx: number) => {
-          queue.push({
-            index: idx + 1,
-            id: it.id,
-            label: `SPX · ${it.title || idx + 1}`,
-            trackLabel: 'SPX',
-            contentId: 'spx',
-            itemType: it.item_type,
-            status: it.is_completed ? 'already_done' : 'pending',
-            solved: it.is_completed ? 1 : 0,
-            total: it.is_completed ? 1 : 0,
-          });
-        });
-      } catch {
-        setErrorMsg('تعذر الاتصال بمنصة الثقافة المالية.');
+    // لو الباقة SPX فقط، نكتفي بإظهار لوحة السكريبت
+    if (!pkg.usesQureo) {
+      setLoadingStep('');
+      return;
+    }
+
+    let qureoToken = '';
+    const queue: ItemState[] = [];
+
+    // 2. تسجيل دخول Qureo
+    setLoadingStep('جاري تسجيل الدخول لمنصة Qureo...');
+    try {
+      const res = await fetch('/api/qureo/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentId: studentId.trim(), password: password.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.token) {
+        setErrorMsg(data.error || 'بيانات الدخول غير صحيحة لمنصة Qureo.');
         setLoadingStep('');
         return;
+      }
+      qureoToken = data.token;
+    } catch {
+      setErrorMsg('تعذر الاتصال بمنصة Qureo.');
+      setLoadingStep('');
+      return;
+    }
+
+    if (pkg.id === 'g1_js') {
+      for (let i = 0; i < 42; i++) {
+        queue.push({ index: i + 1, id: 90001 + i, label: `JS · ${i + 1}`, trackLabel: 'JS', contentId: 'javascript_ar', status: 'pending', solved: 0, total: 0 });
+      }
+    } else if (pkg.id === 'g2_python' || pkg.id === 'g2_all') {
+      for (let i = 0; i < 25; i++) {
+        queue.push({ index: i + 1, id: 511001 + i, label: `Python · ${i + 1}`, trackLabel: 'Python', contentId: 'python_short_ar', status: 'pending', solved: 0, total: 0 });
+      }
+    }
+    if (pkg.id === 'g2_js' || pkg.id === 'g2_all') {
+      for (let i = 0; i < 54; i++) {
+        queue.push({ index: i + 1, id: 90001 + i, label: `JS · ${i + 1}`, trackLabel: 'JS', contentId: 'javascript_ar', status: 'pending', solved: 0, total: 0 });
       }
     }
 
@@ -265,69 +316,42 @@ export function QureoSolver() {
       if (stoppedRef.current) break;
 
       const cur = queue[i];
-      if (cur.status === 'already_done') continue;
-
       setCurrentIdx(i);
       setItems((prev) => prev.map((c, idx) => (idx === i ? { ...c, status: 'running' } : c)));
 
       try {
-        if (cur.contentId === 'spx') {
-          const res = await fetch('/api/spx/solve', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'solve_item',
-              token: spxToken,
-              item: { id: cur.id, item_type: cur.itemType },
-            }),
-          });
-          const data = await res.json();
-          setItems((prev) =>
-            prev.map((c, idx) =>
-              idx === i
-                ? {
-                    ...c,
-                    status: data.ok ? 'done' : 'error',
-                    solved: Number(data.solved || 0),
-                    total: Number(data.total || 0),
-                  }
-                : c
-            )
-          );
-        } else {
-          const res = await fetch('/api/qureo/solve-chapter', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              token: qureoToken,
-              contentId: cur.contentId,
-              chapterId: cur.id,
-            }),
-          });
-          const data = await res.json();
-          const nextStatus: ChapterStatus =
-            data.status === 'already_done'
-              ? 'already_done'
-              : data.status === 'done'
-                ? 'done'
-                : data.status === 'partial'
-                  ? 'partial'
-                  : data.status === 'locked'
-                    ? 'locked'
-                    : 'error';
-          setItems((prev) =>
-            prev.map((c, idx) =>
-              idx === i
-                ? {
-                    ...c,
-                    status: nextStatus,
-                    solved: Number(data.solved || 0),
-                    total: Number(data.total || 0),
-                  }
-                : c
-            )
-          );
-        }
+        const res = await fetch('/api/qureo/solve-chapter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            token: qureoToken,
+            contentId: cur.contentId,
+            chapterId: cur.id,
+          }),
+        });
+        const data = await res.json();
+        const nextStatus: ChapterStatus =
+          data.status === 'already_done'
+            ? 'already_done'
+            : data.status === 'done'
+              ? 'done'
+              : data.status === 'partial'
+                ? 'partial'
+                : data.status === 'locked'
+                  ? 'locked'
+                  : 'error';
+        setItems((prev) =>
+          prev.map((c, idx) =>
+            idx === i
+              ? {
+                  ...c,
+                  status: nextStatus,
+                  solved: Number(data.solved || 0),
+                  total: Number(data.total || 0),
+                }
+              : c
+          )
+        );
       } catch {
         setItems((prev) => prev.map((c, idx) => (idx === i ? { ...c, status: 'error' } : c)));
       }
@@ -449,44 +473,46 @@ export function QureoSolver() {
           />
         </div>
 
-        {/* 03. Student Credentials */}
-        <div className="space-y-2">
-          <label className="block text-xs font-semibold text-[#CBD5E1]">
-            03. بيانات الدخول للطالب
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <input
-              type="text"
-              required
-              disabled={isRunning}
-              value={studentId}
-              onChange={(e) => setStudentId(e.target.value)}
-              placeholder="كود الطالب (Student ID)"
-              dir="ltr"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#0B0F17] text-white border border-white/[0.12] rounded-lg text-right focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]/25 focus:border-[#2DD4BF] disabled:opacity-60"
-            />
-            <div className="relative">
+        {/* 03. Student Credentials (required for Qureo) */}
+        {pkg.usesQureo && (
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-[#CBD5E1]">
+              03. بيانات الدخول للطالب (Qureo)
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <input
-                type={showPassword ? 'text' : 'password'}
-                required
+                type="text"
+                required={pkg.usesQureo}
                 disabled={isRunning}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="كلمة المرور (Password)"
+                value={studentId}
+                onChange={(e) => setStudentId(e.target.value)}
+                placeholder="كود الطالب (Student ID)"
                 dir="ltr"
-                className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#0B0F17] text-white border border-white/[0.12] rounded-lg text-right focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]/25 focus:border-[#2DD4BF] disabled:opacity-60"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#0B0F17] text-white border border-white/[0.12] rounded-lg text-right focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]/25 focus:border-[#2DD4BF] disabled:opacity-60"
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#2DD4BF] transition-colors cursor-pointer"
-                aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required={pkg.usesQureo}
+                  disabled={isRunning}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="كلمة المرور (Password)"
+                  dir="ltr"
+                  className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#0B0F17] text-white border border-white/[0.12] rounded-lg text-right focus:outline-none focus:ring-2 focus:ring-[#2DD4BF]/25 focus:border-[#2DD4BF] disabled:opacity-60"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#2DD4BF] transition-colors cursor-pointer"
+                  aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {errorMsg && (
           <div className="p-3.5 rounded-lg border border-red-500/30 bg-red-500/[0.1] text-xs text-red-300">
@@ -541,7 +567,47 @@ export function QureoSolver() {
         </div>
       </form>
 
-      {/* Live Progress */}
+      {/* SPX Browser Script Panel */}
+      {showSpxPanel && (
+        <section className="bg-[#111726] border border-[#2DD4BF]/40 rounded-xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2 text-[#2DD4BF]">
+            <Bookmark className="w-5 h-5 shrink-0" />
+            <h2 className="text-base font-bold text-white">
+              تم تفعيل الكود — خطوات حل الثقافة المالية (SPX)
+            </h2>
+          </div>
+
+          <ol className="text-xs text-[#CBD5E1] space-y-2 list-decimal list-inside leading-relaxed">
+            <li>
+              افتح منصة SPX وسجّل دخولك بحسابك:{' '}
+              <a
+                href="https://egy.app.spx-learning-square.com"
+                target="_blank"
+                rel="noreferrer"
+                className="text-[#2DD4BF] hover:underline inline-flex items-center gap-1"
+              >
+                <span>egy.app.spx-learning-square.com</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </li>
+            <li>اضغط <kbd className="px-1.5 py-0.5 bg-[#0B0F17] border border-white/15 rounded font-mono">F12</kbd> وافتح تبويب <strong>Console</strong>.</li>
+            <li>اضغط الزر بالأسفل لنسخ كود الحل، والصقه في الـ Console ثم اضغط <strong>Enter</strong>.</li>
+          </ol>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleCopySpx}
+              className="px-5 py-2.5 bg-[#2DD4BF] hover:bg-[#5EEAD4] text-[#0B0F17] text-xs font-bold rounded-lg inline-flex items-center gap-2 cursor-pointer"
+            >
+              {copiedSpx ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              <span>{copiedSpx ? 'تم نسخ الكود بنجاح!' : 'نسخ كود حل SPX'}</span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Live Progress (Qureo) */}
       {items.length > 0 && (
         <section className="bg-[#111726] border border-white/[0.08] rounded-xl p-5 sm:p-6 space-y-5">
           <div className="space-y-2">

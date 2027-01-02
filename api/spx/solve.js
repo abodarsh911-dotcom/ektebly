@@ -89,10 +89,17 @@ export default async function handler(req, res) {
 
     const headers = {
       accept: 'application/json, text/plain, */*',
+      'accept-language': 'ar-EG,ar;q=0.9,en-US;q=0.8,en;q=0.7',
       'content-type': 'application/json',
       origin: BASE,
-      referer: `${BASE}/subjects/${SUBJECT}/curriculum`,
-      'user-agent': 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/139.0.0.0 Mobile Safari/537.36',
+      referer: action === 'init' ? `${BASE}/login` : `${BASE}/subjects/${SUBJECT}/curriculum`,
+      'sec-ch-ua': '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+      'sec-ch-ua-mobile': '?0',
+      'sec-ch-ua-platform': '"Windows"',
+      'sec-fetch-dest': 'empty',
+      'sec-fetch-mode': 'cors',
+      'sec-fetch-site': 'same-origin',
+      'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     };
 
     if (inputToken) {
@@ -110,15 +117,14 @@ export default async function handler(req, res) {
         headers,
         body: JSON.stringify({ login_id: String(loginId).trim(), password: String(password).trim() }),
       });
-      
-        if (!loginRes.ok) {
+
+      if (!loginRes.ok) {
         const errText = await loginRes.text().catch(() => '');
         return res.status(401).json({
           ok: false,
           error: `فشل الدخول في SPX (Status ${loginRes.status}): ${errText.slice(0, 150) || 'كود الطالب أو كلمة المرور غير صحيحة.'}`,
         });
       }
-
 
       const body = await loginRes.json();
       let token = body.token || body.data?.token || null;
@@ -142,6 +148,7 @@ export default async function handler(req, res) {
       }
 
       headers.authorization = `Bearer ${token}`;
+      headers.referer = `${BASE}/subjects/${SUBJECT}/curriculum`;
 
       const curRes = await fetch(`${BASE}/api/v1/subjects/${SUBJECT}/curriculum`, { headers });
       if (!curRes.ok) {
